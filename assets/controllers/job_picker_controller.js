@@ -2,47 +2,67 @@
 import { Controller } from '@hotwired/stimulus';
 
 /*
- * A03.3 — choix des métiers : recherche (nom et synonymes), plafond pro.max_jobs (cases désactivées au-delà),
- * métier principal choisi parmi les métiers cochés (le premier coché par défaut). Le serveur revalide tout.
+ * P06 — sélection de plusieurs métiers dans l'annuaire (<details> natif : fonctionne sans JavaScript). Ajoute la
+ * recherche dans la liste, le compteur, « Tout décocher », la fermeture par Échap ou clic extérieur.
  */
 export default class extends Controller {
-    static targets = ['job', 'category', 'count'];
-    static values = { max: Number };
+    static targets = ['summary', 'search', 'option', 'group', 'empty', 'clear'];
 
     connect() {
-        this.update();
+        this.searchTarget.hidden = false;
+        this.count();
+        this.onDocumentClick = (event) => {
+            if (this.element.open && !this.element.contains(event.target)) {
+                this.element.open = false;
+            }
+        };
+        this.onKeydown = (event) => {
+            if (event.key === 'Escape' && this.element.open) {
+                this.element.open = false;
+                this.element.querySelector('summary').focus();
+            }
+        };
+        document.addEventListener('click', this.onDocumentClick);
+        document.addEventListener('keydown', this.onKeydown);
     }
 
-    filter(event) {
-        const term = event.target.value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-        this.jobTargets.forEach((job) => {
-            const haystack = job.dataset.search.normalize('NFD').replace(/[̀-ͯ]/g, '');
-            job.hidden = term !== '' && !haystack.includes(term);
-        });
-        this.categoryTargets.forEach((category) => {
-            const visible = category.querySelectorAll('[data-job-picker-target="job"]:not([hidden])').length > 0;
-            category.hidden = !visible;
-            if (term !== '' && visible) {
-                category.open = true;
-            }
-        });
+    disconnect() {
+        document.removeEventListener('click', this.onDocumentClick);
+        document.removeEventListener('keydown', this.onKeydown);
     }
 
-    update() {
-        const boxes = this.jobTargets.map((job) => job.querySelector('input[type="checkbox"]'));
-        const checked = boxes.filter((box) => box.checked);
-        boxes.forEach((box) => {
-            box.disabled = !box.checked && checked.length >= this.maxValue;
-            const radio = box.closest('[data-job-picker-target="job"]').querySelector('input[type="radio"]');
-            radio.disabled = !box.checked;
-            if (!box.checked) {
-                radio.checked = false;
-            }
-        });
-        const radios = this.jobTargets.map((job) => job.querySelector('input[type="radio"]'));
-        if (checked.length > 0 && !radios.some((radio) => radio.checked)) {
-            checked[0].closest('[data-job-picker-target="job"]').querySelector('input[type="radio"]').checked = true;
+    toggled() {
+        if (this.element.open && window.matchMedia('(pointer: fine)').matches) {
+            this.searchTarget.focus();
         }
-        this.countTarget.textContent = `Métiers sélectionnés (${checked.length}/${this.maxValue})`;
+    }
+
+    filter() {
+        const words = this.searchTarget.value.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/\s+/).filter(Boolean);
+        let visible = 0;
+        this.optionTargets.forEach((option) => {
+            const terms = option.dataset.terms.normalize('NFD').replace(/[̀-ͯ]/g, '');
+            option.hidden = !words.every((word) => terms.includes(word));
+            visible += option.hidden ? 0 : 1;
+        });
+        this.groupTargets.forEach((group) => {
+            group.hidden = !group.querySelector('.tm-check:not([hidden])');
+        });
+        this.emptyTarget.hidden = visible > 0;
+    }
+
+    count() {
+        const checked = this.optionTargets.filter((option) => option.querySelector('input').checked);
+        this.summaryTarget.textContent = checked.length === 0
+            ? 'Tous les métiers'
+            : (checked.length === 1 ? checked[0].textContent.trim() : `${checked.length} métiers`);
+        this.clearTarget.hidden = checked.length === 0;
+    }
+
+    clear() {
+        this.optionTargets.forEach((option) => {
+            option.querySelector('input').checked = false;
+        });
+        this.count();
     }
 }

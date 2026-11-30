@@ -47,7 +47,17 @@
     .tm-home-reassurance { padding-top: var(--space-10); }
     .tm-home-reassurance ul { display: grid; grid-auto-flow: column; grid-auto-columns: calc(50% - var(--space-2)); gap: var(--space-4); margin: 0 auto; padding-block: var(--space-3); list-style: none; overflow-x: auto; scroll-snap-type: x mandatory; }
     .tm-home-reassurance--grid ul { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
-    .tm-home-reassurance li { scroll-snap-align: start; }
+    .tm-home-reassurance li { min-width: 0; scroll-snap-align: start; }
+    .tm-home-reassurance li span { min-width: 0; overflow-wrap: break-word; }
+    /* Petits écrans : items élargis (le suivant reste visible) pour qu'un mot long (« Professionnels ») ne déborde pas. */
+    @media (max-width: 399px) {
+        .tm-home-reassurance--carousel ul { grid-auto-columns: 72%; }
+        .tm-home-reassurance--grid :is(li > a, li) { gap: var(--space-2); font-size: 14px; line-height: 20px; }
+        .tm-home-reassurance--grid .tm-icon { width: 26px; height: 26px; }
+    }
+    @media (max-width: 379px) {
+        .tm-home-reassurance--grid ul { grid-template-columns: minmax(0, 1fr); }
+    }
     .tm-home-reassurance :is(li > a, li) { display: flex; align-items: center; gap: var(--space-3); color: var(--color-heading); font: 700 16px/22px var(--font-family); text-decoration: none; }
     .tm-home-reassurance .tm-icon { flex: none; width: 34px; height: 34px; color: var(--orange); }
 

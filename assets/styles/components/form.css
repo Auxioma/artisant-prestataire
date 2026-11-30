@@ -109,7 +109,11 @@
     .tm-select:focus-within { box-shadow: var(--focus-ring); border-color: var(--color-border-strong); }
     .tm-select__prefix { font: var(--type-body-sm); color: var(--color-text-muted); }
 
+    /* La liste occupe toute la boîte (flèche comprise) : un clic n'importe où l'ouvre, même quand la boîte est élargie. */
     .tm-select__input {
+        flex: 1 1 auto;
+        align-self: stretch;
+        min-width: 0;
         appearance: none;
         border: 0;
         padding: 0 calc(var(--icon-size-xs) + var(--space-2)) 0 0;

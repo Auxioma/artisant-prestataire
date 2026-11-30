@@ -110,8 +110,28 @@ final class DirectoryTest extends WebTestCase
         self::assertSame('3D Rénovation Fictive', trim(str_replace('Vérifié', '', $crawler->filter('.tm-card-pro__name')->text())));
 
         $this->client->request('GET', '/nos-professionnels?metier=plombier&departement=76');
-        self::assertSelectorTextContains('.tm-search__count', '1 professionnel');
+        self::assertSelectorTextContains('.tm-search__count', '1 professionnel', 'ancien lien à un seul métier');
         self::assertSelectorTextContains('.tm-card-pro', 'Plombier');
+    }
+
+    /** Gros chantier : plusieurs corps de métier à la fois, chacun retirable ; les professionnels d'au moins un de ces métiers. */
+    public function testSeveralTradesAtOnce(): void
+    {
+        $this->dispatch(new CreateJob('plomberie', 'Carreleur'));
+        $connection = self::getContainer()->get(Connection::class);
+        \assert($connection instanceof Connection);
+        $connection->executeStatement("UPDATE search.artisan_search_view SET job_ids = ARRAY[(SELECT id FROM catalog.job WHERE slug = 'carreleur')] WHERE name = 'Carrelage Fictif'");
+
+        $crawler = $this->client->request('GET', '/nos-professionnels?metiers[]=plombier&metiers[]=carreleur&metiers[]=inconnu');
+        self::assertSelectorTextContains('.tm-search__count', '2 professionnels');
+        self::assertSame(['Carrelage Fictif', 'Plomberie Fictive'], $crawler->filter('.tm-card-pro__name')->each(static fn ($n): string => trim(str_replace('Vérifié', '', $n->text()))));
+        self::assertSame(['plombier', 'carreleur'], $crawler->filter('.tm-jobs-picker input:checked')->each(static fn ($n): string => (string) $n->attr('value')));
+        self::assertSame('2 métiers', trim($crawler->filter('.tm-jobs-picker__value')->text()));
+        self::assertCount(1, $crawler->filter('meta[name="robots"][content="noindex, follow"]'));
+
+        $this->client->click($crawler->filter('.tm-jobs-picker__chip:contains("Carreleur")')->link());
+        self::assertSelectorTextContains('.tm-search__count', '1 professionnel', 'métier retiré de la sélection');
+        self::assertSelectorTextContains('.tm-jobs-picker__value', 'Plombier');
     }
 
     private function dispatch(Command $command): void

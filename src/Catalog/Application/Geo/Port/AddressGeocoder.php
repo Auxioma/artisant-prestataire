@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Catalog\Application\Geo\Port;
 
 use App\Shared\Application\Integration\ExternalServiceUnavailable;
+use App\Shared\Domain\ValueObject\GeoPoint;
 
 /**
  * Géocodage d'adresse (BAN, ADR-0004) : adresse d'intervention d'une demande, adresse de l'entreprise. Le centroïde
@@ -31,4 +32,12 @@ interface AddressGeocoder
      * @throws ExternalServiceUnavailable
      */
     public function suggest(string $query, int $limit, ?string $inseeCode = null): array;
+
+    /**
+     * Géocodage inverse (« Autour de moi ») : adresse la plus proche du point, avec son vrai code postal (arrondissement
+     * à Paris, Lyon, Marseille) ; null si aucune adresse à proximité (mer, étranger).
+     *
+     * @throws ExternalServiceUnavailable
+     */
+    public function reverse(GeoPoint $point): ?GeocodedAddress;
 }

@@ -32,10 +32,10 @@
                 <input type="hidden" name="form" value="edit">
                 <div class="tm-field"><label class="tm-field__label" for="title">Titre de votre demande</label>
                     <div class="tm-field__control"><input class="tm-field__input" id="title" name="title" maxlength="{{ limits.title }}" value="{{ m.value(p, 'title', details.title) }}"></div></div>
-                <div class="tm-field"><label class="tm-field__label" for="summary">Votre besoin en une phrase</label>
-                    <div class="tm-field__control"><input class="tm-field__input" id="summary" name="summary" maxlength="{{ limits.summary }}" value="{{ m.value(p, 'summary', details.summary) }}"></div></div>
-                <div class="tm-field"><label class="tm-field__label" for="description">Description <span aria-hidden="true">*</span></label>
-                    <div class="tm-field__control"><textarea class="tm-field__input tm-field__textarea" id="description" name="description" rows="6" required minlength="30" maxlength="{{ limits.description }}">{{ m.value(p, 'description', details.description) }}</textarea></div>
+                {#- Besoin fusionné dans la description (comme à l'étape 2) : un besoin déjà saisi y est repris en tête. -#}
+                {% set merged_description = details.summary and details.summary not in details.description ? details.summary ~ "\n\n" ~ details.description : details.description %}
+                <div class="tm-field"><label class="tm-field__label" for="description">Décrivez votre projet <span aria-hidden="true">*</span></label>
+                    <div class="tm-field__control"><textarea class="tm-field__input tm-field__textarea" id="description" name="description" rows="6" required minlength="30" maxlength="{{ limits.description }}" placeholder="Votre besoin en quelques phrases : ce qu’il faut faire, où (pièce, étage…), l’état actuel, vos contraintes ou souhaits.">{{ m.value(p, 'description', merged_description) }}</textarea></div>
                     <p class="tm-field__help">30 caractères minimum. Pour votre sécurité, n’indiquez pas vos coordonnées.</p></div>
                 <div class="tm-cedit__row">
                     <div class="tm-field"><label class="tm-field__label" for="budget_range">Budget indicatif</label>

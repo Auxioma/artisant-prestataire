@@ -216,7 +216,6 @@ final readonly class RequestDraftEditor implements CommandHandler
             $errors['description'] = RequestDetails::CONTACT_MESSAGE;
         }
         $title = $this->optionalText($input, 'title', RequestDetails::TITLE_MAX, $complete, $errors);
-        $summary = $this->optionalText($input, 'summary', RequestDetails::SUMMARY_MAX, $complete, $errors);
         $budget = self::text($input, 'budget_range');
         if (null !== $budget && null === BudgetRange::tryFrom($budget)) {
             $budget = null;
@@ -225,7 +224,7 @@ final readonly class RequestDraftEditor implements CommandHandler
             throw new DraftRejected('Certaines réponses sont incomplètes.', $errors);
         }
 
-        return ['answers' => $answers, 'questionnaire_version' => $questionnaire?->version, 'description' => $description, 'budget_range' => $budget, 'title' => $title, 'summary' => $summary];
+        return ['answers' => $answers, 'questionnaire_version' => $questionnaire?->version, 'description' => $description, 'budget_range' => $budget, 'title' => $title, 'summary' => null]; // besoin fusionné dans la description (étape 2)
     }
 
     /**

@@ -81,18 +81,23 @@ final class RequestTunnelTest extends WebTestCase
         $form['description'] = 'Fuite sous l’évier de la cuisine depuis ce matin (demande fictive).';
         $form['budget_range'] = '500_1000';
         $form['title'] = 'Fuite sous l’évier (fictif)';
-        $form['summary'] = 'Remplacer le siphon et le joint.';
         $this->client->request('POST', '/demande-de-devis/2', $form);
         self::assertResponseRedirects('/demande-de-devis/3', 303);
         $draft = $this->draft();
         self::assertSame(3, $draft['step']);
         self::assertSame(['logement' => 'maison', 'probleme' => 'fuite'], $draft['payload']['answers'], 'étage d’une maison non conservé');
         self::assertSame(1, $draft['payload']['questionnaire_version']);
-        self::assertSame(['Réparation d’une fuite', 'Fuite sous l’évier (fictif)', 'Remplacer le siphon et le joint.'], [$draft['payload']['work_nature'], $draft['payload']['title'], $draft['payload']['summary']], 'champs Figma 5:2 et 5:57');
+        self::assertSame(['Réparation d’une fuite', 'Fuite sous l’évier (fictif)', null], [$draft['payload']['work_nature'], $draft['payload']['title'], $draft['payload']['summary']], 'champs Figma 5:2 et 5:57 ; besoin fusionné dans la description');
 
         $crawler = $this->client->request('GET', '/demande-de-devis/3');
         $this->client->request('POST', '/demande-de-devis/3', ['_token' => $this->token($crawler), 'action' => 'continue']);
         self::assertResponseRedirects('/demande-de-devis/4', 303, 'photos facultatives');
+
+        // Brouillon créé avant la fusion : le besoin saisi est repris en tête de la description, sans champ séparé.
+        $this->connection->executeStatement("UPDATE request.request_draft SET payload = jsonb_set(payload, '{summary}', '\"Remplacer le siphon et le joint.\"')");
+        $crawler = $this->client->request('GET', '/demande-de-devis/2');
+        self::assertCount(0, $crawler->filter('#summary'), 'un seul champ de description');
+        self::assertSame("Remplacer le siphon et le joint.\n\nFuite sous l’évier de la cuisine depuis ce matin (demande fictive).", $crawler->filter('#description')->text(null, false));
         $crawler = $this->client->request('GET', '/demande-de-devis/2');
         self::assertSame('maison', $crawler->filter('input[name="answers[logement]"][checked]')->attr('value'), 'retour en arrière sans perte');
     }

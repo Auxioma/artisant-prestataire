@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Integration;
 
 use App\Catalog\Infrastructure\Geo\BanAddressGeocoder;
 use App\Shared\Application\Integration\ExternalServiceUnavailable;
+use App\Shared\Domain\ValueObject\GeoPoint;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -62,6 +63,21 @@ final class BanAddressGeocoderTest extends TestCase
         $codes = array_map(static fn ($a): string => $a->inseeCode, new BanAddressGeocoder($client)->suggest('1 rue fictive', 10, '13055'));
 
         self::assertSame(['13055', '75056', '69123', '75056', '13055', '13119'], $codes, 'référentiel des communes : Marseille, Paris, Lyon ; autres codes inchangés');
+    }
+
+    public function testReverseGivesTheRealPostalCodeOfAParisArrondissement(): void
+    {
+        $client = new MockHttpClient(static function (string $method, string $url): MockResponse {
+            self::assertStringContainsString('/reverse?', $url);
+            self::assertStringContainsString('lat=48.84140&lon=2.29900', $url);
+
+            return new MockResponse('{"features":[{"geometry":{"coordinates":[2.2990,48.8414]},"properties":{"label":"155 Rue Lecourbe 75015 Paris","postcode":"75015","citycode":"75115","city":"Paris","type":"housenumber"}}]}');
+        }, 'https://data.geopf.fr/geocodage/');
+
+        $address = new BanAddressGeocoder($client)->reverse(new GeoPoint(48.8414, 2.2990));
+
+        self::assertNotNull($address);
+        self::assertSame(['75015', '75056'], [$address->postalCode, $address->inseeCode], 'Paris 15e, pas « Paris (75001) »');
     }
 
     public function testMalformedFeatureIsIgnored(): void

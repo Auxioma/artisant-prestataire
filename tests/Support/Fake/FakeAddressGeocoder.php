@@ -9,7 +9,10 @@ use App\Catalog\Application\Geo\Port\GeocodedAddress;
 use App\Shared\Application\Integration\ExternalServiceUnavailable;
 use App\Shared\Domain\ValueObject\GeoPoint;
 
-/** Géocodeur de test : quelques adresses fictives du Havre ; « indisponible » simule une panne de la BAN. */
+/**
+ * Géocodeur de test : quelques adresses fictives du Havre ; « indisponible » simule une panne de la BAN. Inverse : la
+ * plus proche à moins de 1 km, sinon null.
+ */
 final class FakeAddressGeocoder implements AddressGeocoder
 {
     public const string UNAVAILABLE = 'indisponible';
@@ -23,6 +26,17 @@ final class FakeAddressGeocoder implements AddressGeocoder
         foreach ($this->suggest($address, \count(self::ADDRESSES)) as $found) {
             if ((null === $inseeCode || $found->inseeCode === $inseeCode) && (null === $postalCode || $found->postalCode === $postalCode)) {
                 return $found;
+            }
+        }
+
+        return null;
+    }
+
+    public function reverse(GeoPoint $point): ?GeocodedAddress
+    {
+        foreach (self::ADDRESSES as [$label, $number, $street, $postal, $insee, $city, $lat, $lon]) {
+            if (abs($lat - $point->latitude) < 0.01 && abs($lon - $point->longitude) < 0.01) {
+                return new GeocodedAddress($label, $number, $street, $postal, $insee, $city, new GeoPoint($lat, $lon), 0.9, 'housenumber');
             }
         }
 

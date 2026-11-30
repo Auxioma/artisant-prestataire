@@ -93,6 +93,27 @@
     /* P06 — annuaire (T-305) */
     .tm-directory__filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
     .tm-directory__filters > * { min-width: min(100%, 260px); }
+    /* Filtre « Métiers » à choix multiple (gros chantiers) : panneau déroulant au-dessus de la liste. */
+    .tm-jobs-picker { position: relative; }
+    .tm-jobs-picker__button { display: flex; width: 100%; cursor: pointer; list-style: none; }
+    .tm-jobs-picker__button::-webkit-details-marker { display: none; }
+    .tm-jobs-picker__value { flex: 1; min-width: 0; overflow: hidden; padding-inline-end: var(--space-6); color: var(--color-heading); font: var(--type-body-strong); text-overflow: ellipsis; white-space: nowrap; }
+    .tm-jobs-picker[open] .tm-select__chevron { transform: rotate(180deg); }
+    .tm-jobs-picker__panel {
+        position: absolute; z-index: var(--z-dropdown); top: calc(100% + var(--space-1)); left: 0;
+        display: grid; gap: var(--space-3); width: min(26rem, calc(100vw - 2 * var(--space-4))); padding: var(--space-3);
+        border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); box-shadow: var(--shadow-overlay);
+    }
+    .tm-jobs-picker__list { display: grid; gap: var(--space-3); max-height: min(22rem, 55vh); overflow-y: auto; overscroll-behavior: contain; }
+    .tm-jobs-picker__group { display: grid; gap: var(--space-1); margin: 0; padding: 0; border: 0; }
+    .tm-jobs-picker__group[hidden], .tm-jobs-picker__list .tm-check[hidden] { display: none; }
+    .tm-jobs-picker__group legend { padding: 0; margin-bottom: var(--space-1); color: var(--color-text-muted); font: var(--type-label); }
+    .tm-jobs-picker__actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+    .tm-jobs-picker__actions .tm-button { margin-inline-start: auto; }
+    .tm-jobs-picker .tm-link-button { padding: 0; border: 0; background: none; color: var(--color-link); font: var(--type-label); text-decoration: underline; cursor: pointer; }
+    .tm-jobs-picker__chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+    .tm-jobs-picker__chip { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-3); border-radius: var(--radius-pill); background: var(--color-info-bg); color: var(--color-link); font: var(--type-label); text-decoration: none; }
+    .tm-jobs-picker__chip:hover { text-decoration: underline; }
     .tm-directory__reset { align-self: center; font: var(--type-label); }
     .tm-directory__letters ul { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
     .tm-directory__letters :is(a, span) { display: inline-grid; place-items: center; min-width: 36px; min-height: 36px; padding-inline: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); font: var(--type-label); text-decoration: none; }
