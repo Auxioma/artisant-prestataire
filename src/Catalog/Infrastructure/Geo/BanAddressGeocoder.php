@@ -62,6 +62,11 @@ final readonly class BanAddressGeocoder implements AddressGeocoder
         return $this->search($query, max(1, min($limit, self::SUGGESTIONS_MAX)), $filters);
     }
 
+    public function reverse(GeoPoint $point): ?GeocodedAddress
+    {
+        return $this->request('reverse', ['lat' => \sprintf('%.5F', $point->latitude), 'lon' => \sprintf('%.5F', $point->longitude), 'limit' => 1, 'index' => 'address'])[0] ?? null;
+    }
+
     /**
      * @param array<string, int|string> $filters
      *
@@ -73,10 +78,19 @@ final readonly class BanAddressGeocoder implements AddressGeocoder
         if (mb_strlen($query) < self::MIN_LENGTH) {
             return [];
         }
-        $parameters = ['q' => mb_substr($query, 0, self::MAX_LENGTH), 'limit' => $limit, 'index' => 'address'] + $filters;
 
+        return $this->request('search', ['q' => mb_substr($query, 0, self::MAX_LENGTH), 'limit' => $limit, 'index' => 'address'] + $filters);
+    }
+
+    /**
+     * @param array<string, int|string> $parameters
+     *
+     * @return list<GeocodedAddress>
+     */
+    private function request(string $endpoint, array $parameters): array
+    {
         try {
-            $data = $this->client->request('GET', 'search', ['query' => $parameters])->toArray();
+            $data = $this->client->request('GET', $endpoint, ['query' => $parameters])->toArray();
         } catch (ExceptionInterface $e) {
             $this->logger->warning('Géocodage injoignable.', ['error' => $e->getMessage()]);
             throw new ExternalServiceUnavailable(self::SERVICE, $e->getMessage(), $e);

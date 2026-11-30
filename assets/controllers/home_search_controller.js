@@ -62,6 +62,6 @@ export default class extends Controller {
             }
         }, () => {
             this.statusTarget.textContent = 'Localisation non autorisée. Saisissez votre ville ou code postal.';
-        }, { timeout: 10000, maximumAge: 600000 });
+        }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }); // GPS ou Wi-Fi plutôt que l'adresse IP
     }
 }
