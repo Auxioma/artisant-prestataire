@@ -39,6 +39,11 @@ console doctrine:migrations:migrate --allow-no-migration
 console app:settings:sync
 console app:notification:sync
 console app:labels:sync
+# Pages légales du pied de page : texte provisoire de config/legal/ publié s'il n'en existe aucune version (jamais de
+# 404) ; un texte déjà publié, ou modifié depuis, n'est jamais remplacé.
+for doc in cgu:cgu cgv:cgv cgv_pro:cgv-professionnels privacy:politique-de-confidentialite legal_notice:mentions-legales cookies:cookies; do
+  console app:legal:publish "${doc%%:*}" "config/legal/${doc#*:}.html" --if-missing
+done
 console app:search:reindex || echo "::warning::réindexation de la recherche impossible (Meilisearch ?) : repli PostgreSQL"
 console messenger:stop-workers   # les workers redémarrent sur le nouveau code (superviseur)
 if [ -n "${DEPLOY_RESTART:-}" ]; then bash -c "$DEPLOY_RESTART"; fi
