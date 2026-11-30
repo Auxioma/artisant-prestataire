@@ -67,6 +67,7 @@ use App\Shared\Application\Storage\Port\ImageThumbnailer;
 use App\Shared\Application\Storage\StoredFileNotFound;
 use App\Shared\Domain\Exception\InvalidValue;
 use App\Shared\Domain\Identifier\IdGenerator;
+use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Cookie;
@@ -117,6 +118,7 @@ final class RequestTunnelController extends AbstractController
         private readonly RateLimiterFactory $submitLimiter,
         #[Autowire(service: 'limiter.signup')]
         private readonly RateLimiterFactory $signupLimiter,
+        private readonly LoggerInterface $logger,
     ) {
     }
 
@@ -394,6 +396,7 @@ final class RequestTunnelController extends AbstractController
         $known = array_map(static fn (DraftAttachmentView $a): string => $a->fileId, $draft->attachments);
         $added = [];
         $errors = [];
+        $unavailable = false;
         foreach ($files as $file) {
             if (!$file instanceof UploadedFile) {
                 continue;
@@ -413,6 +416,12 @@ final class RequestTunnelController extends AbstractController
                 $this->commands->dispatch(new AddDraftAttachment($owner, $draft->id, $file->getPathname(), $file->getClientOriginalName(), $replaces));
             } catch (DraftRejected $e) {
                 $errors[] = \sprintf('« %s » : %s', $name, $e->getMessage());
+            } catch (\Throwable $e) {
+                // Stockage, base ou chiffrement indisponible : journalisé pour l'équipe, expliqué au visiteur, envoi arrêté.
+                $this->logger->error('Étape 3 : enregistrement d’un fichier impossible.', ['exception' => $e]);
+                $errors[] = \sprintf('« %s » : l’envoi de fichiers est momentanément indisponible (notre équipe est prévenue). Vous pouvez continuer votre demande sans photo.', $name);
+                $unavailable = true;
+                break;
             }
         }
         if ([] === $files) {
@@ -424,7 +433,11 @@ final class RequestTunnelController extends AbstractController
             }
         }
 
-        return $this->uploadOutcome($request, $added, $errors, [] === $errors ? Response::HTTP_OK : Response::HTTP_UNPROCESSABLE_ENTITY);
+        return $this->uploadOutcome($request, $added, $errors, match (true) {
+            [] === $errors => Response::HTTP_OK,
+            $unavailable => Response::HTTP_SERVICE_UNAVAILABLE,
+            default => Response::HTTP_UNPROCESSABLE_ENTITY,
+        });
     }
 
     /** État des fichiers du brouillon (analyse antivirus en cours, terminée ou refusée), interrogé par l'étape 3. */

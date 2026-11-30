@@ -20,3 +20,17 @@ services:
               accessKeySecret: '%env(S3_SECRET_KEY)%'
               pathStyleEndpoint: true
               sendChunkedBody: false
+            - null
+            - '@app.s3_http_client'
+
+    # Délais bornés (cadrage §5.3) : sans eux, un stockage injoignable bloque l'envoi d'une photo jusqu'à la limite
+    # d'exécution PHP (30 s), puis erreur 500. Ici : 5 s sans réponse, 20 s au total, une seule reprise.
+    app.s3_http_client:
+        class: Symfony\Component\HttpClient\RetryableHttpClient
+        arguments:
+            - !service
+                class: Symfony\Contracts\HttpClient\HttpClientInterface
+                factory: ['Symfony\Component\HttpClient\HttpClient', 'create']
+                arguments: [{ timeout: 5, max_duration: 20 }]
+            - !service { class: AsyncAws\Core\HttpClient\AwsRetryStrategy }
+            - 1

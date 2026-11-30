@@ -233,6 +233,7 @@ export default class extends Controller {
             return;
         }
         this.showUploadErrors([]);
+        this.uploadsHalted = false;
         const errors = [];
         for (const file of files) {
             const error = this.precheck(file, this.tiles().length);
@@ -303,6 +304,12 @@ export default class extends Controller {
 
     /* Envoie un fichier dans sa vignette (`replaces` : fichier remplacé) ; résout par true si le fichier est enregistré. */
     uploadInto(tile, file, replaces = null) {
+        if (this.uploadsHalted) {
+            // Le serveur vient de signaler une panne : les fichiers suivants ne partent pas (un seul message affiché).
+            this.discardTile(tile);
+
+            return Promise.resolve(false);
+        }
         const progress = tile.querySelector('[data-role=progress]');
         progress.hidden = false;
         this.setState(tile, 'uploading', 'Envoi 0 %');
@@ -333,7 +340,9 @@ export default class extends Controller {
                     this.attachTile(tile, stored);
                 } else {
                     this.discardTile(tile);
-                    const errors = Array.isArray(body?.errors) && body.errors.length > 0 ? body.errors : [`« ${file.name} » : ${UPLOAD_STATUS_MESSAGES[xhr.status] ?? 'envoi impossible pour le moment, réessayez'}.`];
+                    const failure = xhr.status >= 500 ? `l’envoi de fichiers est momentanément indisponible (erreur ${xhr.status}, notre équipe est prévenue). Vous pouvez continuer votre demande sans photo` : (UPLOAD_STATUS_MESSAGES[xhr.status] ?? 'envoi impossible pour le moment, réessayez');
+                    const errors = Array.isArray(body?.errors) && body.errors.length > 0 ? body.errors : [`« ${file.name} » : ${failure}.`];
+                    this.uploadsHalted = xhr.status >= 500;
                     this.showUploadErrors([...this.currentErrors(), ...errors]);
                 }
                 resolve(Boolean(stored));
