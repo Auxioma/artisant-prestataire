@@ -62,6 +62,11 @@
     .tm-search__list { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
     .tm-search__progress { margin: 0; text-align: center; color: var(--color-text-muted); font: var(--type-body-sm); }
     .tm-search__more, .tm-search__empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); }
+    /* Aucun résultat : libellés longs (« Déposer une demande : … ») renvoyés à la ligne ; pleine largeur sur mobile. */
+    .tm-search__empty-actions .tm-button { max-width: 100%; height: auto; min-height: var(--control-height); padding-block: var(--space-2); white-space: normal; text-align: center; }
+    @media (max-width: 599px) {
+        .tm-search__empty-actions { flex-direction: column; align-items: stretch; }
+    }
     .tm-search__ranking { font: var(--type-body-sm); color: var(--color-text-muted); }
     .tm-search__ranking summary { display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--control-height); cursor: pointer; color: var(--color-link); }
 
