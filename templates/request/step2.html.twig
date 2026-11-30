@@ -1,4 +1,5 @@
-{#- P11.3 — Étape 2 « Détails » (Figma 5:57) : titre, besoin, budget indicatif ; questions du métier (pastilles, boutons radio ou liste, conditionnelles) ; « Décrivez votre projet » 30–3 000 caractères. -#}
+{#- P11.3 — Étape 2 « Détails » (Figma 5:57) : titre, budget indicatif ; questions du métier (pastilles, boutons radio ou liste, conditionnelles) ; « Décrivez votre projet » 30–3 000 caractères.
+    L'ancien champ « Décrivez votre besoin » est fusionné dans la description (demande du client, 30/11) : un besoin déjà saisi y est repris en tête. -#}
 {% extends 'request/_layout.html.twig' %}
 
 {% block title %}Détails — Demande de devis — TrouveMoi{% endblock %}
@@ -57,7 +58,7 @@
 
 {% block step_content %}
     {% set answers = posted.answers ?? draft.answers %}
-    {% set description = posted.description ?? draft.description %}
+    {% set description = posted.description ?? (draft.summary and draft.summary not in draft.description ? draft.summary ~ (draft.description ? "\n\n" ~ draft.description : '') : draft.description) %}
     {% set budget = posted.budget_range ?? draft.budgetRange %}
     <form method="post" novalidate data-turbo="false" data-request-tunnel-target="form" data-action="change->request-tunnel#changed input->request-tunnel#changed">
         <input type="hidden" name="_token" value="{{ csrf_token(csrf_id) }}">
@@ -66,11 +67,6 @@
             <label class="tm-field__label" for="title">Titre de votre demande</label>
             <div class="tm-field__control"><input class="tm-field__input" id="title" name="title" type="text" maxlength="{{ title_max }}" value="{{ posted.title ?? draft.title }}" placeholder="Ex. rénovation de ma salle de bains"></div>
             {{ include('request/_error.html.twig', {key: 'title'}) }}
-        </div>
-        <div class="tm-field tm-field--inset{{ errors.summary is defined ? ' tm-field--error' }}">
-            <label class="tm-field__label" for="summary">Décrivez votre besoin</label>
-            <div class="tm-field__control"><textarea class="tm-field__input tm-field__textarea" id="summary" name="summary" rows="3" maxlength="{{ summary_max }}" placeholder="En une ou deux phrases">{{ posted.summary ?? draft.summary }}</textarea></div>
-            {{ include('request/_error.html.twig', {key: 'summary'}) }}
         </div>
         <div class="tm-field tm-field--inset">
             <label class="tm-field__label" for="budget_range">Budget indicatif</label>
@@ -97,7 +93,7 @@
 
         <div class="tm-field{{ errors.description is defined ? ' tm-field--error' }}" data-controller="char-count" data-char-count-max-value="{{ description_max }}">
             <label class="tm-field__label" for="description">Décrivez votre projet<abbr class="tm-field__required" title="obligatoire">*</abbr></label>
-            <div class="tm-field__control"><textarea class="tm-field__input tm-field__textarea" id="description" name="description" rows="4" maxlength="{{ description_max }}" aria-describedby="description_help{{ errors.description is defined ? ' description_error' }}"{{ errors.description is defined ? ' aria-invalid="true"' }} data-char-count-target="input" data-action="input->char-count#update">{{ description }}</textarea></div>
+            <div class="tm-field__control"><textarea class="tm-field__input tm-field__textarea" id="description" name="description" rows="5" maxlength="{{ description_max }}" placeholder="Votre besoin en quelques phrases : ce qu’il faut faire, où (pièce, étage…), l’état actuel, vos contraintes ou souhaits." aria-describedby="description_help{{ errors.description is defined ? ' description_error' }}"{{ errors.description is defined ? ' aria-invalid="true"' }} data-char-count-target="input" data-action="input->char-count#update">{{ description }}</textarea></div>
             <p class="tm-field__help" id="description_help"><span data-char-count-target="count">{{ description|length }} / {{ description_max|number_format(0, ',', ' ') }}</span> caractères ({{ description_min }} minimum) · n’indiquez pas vos coordonnées</p>
             {{ include('request/_error.html.twig', {key: 'description'}) }}
         </div>

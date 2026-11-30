@@ -579,7 +579,6 @@ final class RequestTunnelController extends AbstractController
                 'questionnaire' => $questionnaire = null === $draft->jobId ? null : $this->questionnaire($draft->jobId),
                 'question_rows' => null === $questionnaire ? [] : self::questionRows($questionnaire->schema),
                 'title_max' => RequestDetails::TITLE_MAX,
-                'summary_max' => RequestDetails::SUMMARY_MAX,
                 'budget_ranges' => BudgetRange::cases(),
                 'description_min' => RequestDetails::DESCRIPTION_MIN,
                 'description_max' => RequestDetails::DESCRIPTION_MAX,

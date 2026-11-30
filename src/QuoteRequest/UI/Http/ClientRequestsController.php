@@ -134,7 +134,7 @@ final class ClientRequestsController extends AbstractController
                         $this->userId(),
                         $id,
                         $r->getString('title') ?: null,
-                        $r->getString('summary') ?: null,
+                        null, // besoin fusionné dans la description
                         $r->getString('description'),
                         $r->getString('budget_range') ?: null,
                         $r->getString('timing'),
@@ -163,7 +163,7 @@ final class ClientRequestsController extends AbstractController
             'timings' => Timing::cases(),
             'slots' => PreferredSlot::cases(),
             'occupants' => OccupantStatus::cases(),
-            'limits' => ['title' => RequestDetails::TITLE_MAX, 'summary' => RequestDetails::SUMMARY_MAX, 'description' => RequestDetails::DESCRIPTION_MAX],
+            'limits' => ['title' => RequestDetails::TITLE_MAX, 'description' => RequestDetails::DESCRIPTION_MAX],
             'error' => $error,
             'form' => null === $posted ? null : $request->request->getString('form'),
             'posted' => $posted,
