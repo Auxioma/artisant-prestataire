@@ -26,7 +26,7 @@ use Symfony\Component\Mime\Address;
  * Contrôle de la configuration de production, lisible dans un journal public (workflow « Diagnostic serveur ») : états
  * seulement (OK / À CORRIGER), jamais une valeur, une clé ni un DSN. Les contrôles réels (chiffrement, transport e-mail)
  * sont ceux qui, mal configurés, provoquent une erreur 500 : étape 4 du tunnel (adresse chiffrée), formulaire de contact
- * (accusé de réception envoyé pendant la requête), étape 3 (photos : stockage S3, antivirus, file de messages et workers).
+ * (accusé de réception envoyé pendant la requête), captcha (clés de test qui laissent tout passer), étape 3 (photos : stockage S3, antivirus, file de messages et workers).
  */
 #[AsCommand(name: 'app:config:check', description: 'Vérifie la configuration (clé de chiffrement, e-mail, envoi de fichiers) sans afficher de valeur')]
 final class CheckConfigurationCommand extends Command
@@ -48,6 +48,10 @@ final class CheckConfigurationCommand extends Command
         private readonly object $queue,
         private readonly Connection $connection,
         private readonly IdGenerator $ids,
+        #[Autowire('%env(TURNSTILE_SITE_KEY)%')]
+        private readonly string $turnstileSiteKey,
+        #[Autowire('%env(TURNSTILE_SECRET_KEY)%')]
+        private readonly string $turnstileSecret,
     ) {
         parent::__construct();
     }
@@ -69,6 +73,14 @@ final class CheckConfigurationCommand extends Command
             },
             'Expéditeur (MAILER_SENDER)' => fn (): Address => Address::create($this->sender),
             'Boîte support (SUPPORT_INBOX)' => fn (): Address => Address::create($this->supportInbox),
+            // Clés de test publiques de Cloudflare (1x…, 2x…, 3x…) : le captcha répond toujours « succès » (ou toujours non).
+            'Captcha (TURNSTILE_*)' => function (): void {
+                foreach (['site' => $this->turnstileSiteKey, 'secrète' => $this->turnstileSecret] as $kind => $key) {
+                    if ('' === $key || 1 === preg_match('/^[123]x0{20,}/', $key)) {
+                        throw new \RuntimeException(\sprintf('clé %s absente ou clé de test Cloudflare : le captcha ne protège rien.', $kind));
+                    }
+                }
+            },
             // Étape 3 : chaque fichier déposé est écrit en quarantaine, analysé par un worker, puis rangé en documents.
             'Stockage S3, quarantaine (S3_*)' => fn () => $this->probeStorage(StorageZone::Quarantine),
             'Stockage S3, documents (S3_*)' => fn () => $this->probeStorage(StorageZone::Documents),
