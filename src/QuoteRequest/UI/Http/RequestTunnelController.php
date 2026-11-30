@@ -24,6 +24,7 @@ use App\Catalog\Domain\Questionnaire\QuestionnaireSchema;
 use App\QuoteRequest\Application\Draft\AddDraftAttachment;
 use App\QuoteRequest\Application\Draft\AdoptVisitorDraft;
 use App\QuoteRequest\Application\Draft\CurrentRequestDraft;
+use App\QuoteRequest\Application\Draft\DraftAttachmentView;
 use App\QuoteRequest\Application\Draft\DraftOwner;
 use App\QuoteRequest\Application\Draft\DraftRejected;
 use App\QuoteRequest\Application\Draft\MarkDraftAccount;
@@ -62,6 +63,7 @@ use App\Shared\Application\Security\IpAnonymizer;
 use App\Shared\Application\Settings\SettingKey;
 use App\Shared\Application\Settings\SettingsProvider;
 use App\Shared\Application\Storage\FileReader;
+use App\Shared\Application\Storage\Port\ImageThumbnailer;
 use App\Shared\Application\Storage\StoredFileNotFound;
 use App\Shared\Domain\Exception\InvalidValue;
 use App\Shared\Domain\Identifier\IdGenerator;
@@ -75,7 +77,6 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Routing\Attribute\Route;
 
@@ -96,6 +97,9 @@ final class RequestTunnelController extends AbstractController
     private const string TURNSTILE_FIELD = 'cf-turnstile-response';
     private const string CAPTCHA_ACTION = 'request';
     private const string CONFIRM_MESSAGE = 'Confirmez l’exactitude des informations fournies.';
+    /** Côté de la vignette d'aperçu (pixels) : nette sur écran haute densité, quelques dizaines de Ko. */
+    private const int THUMBNAIL_SIDE = 480;
+    private const string EXPIRED_MESSAGE = 'La page a expiré : rechargez-la puis réessayez (vos photos déjà ajoutées sont conservées).';
     private const string UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 
     /** Attribut de requête portant le cookie à émettre (jamais une propriété : le contrôleur est un service partagé). */
@@ -363,26 +367,32 @@ final class RequestTunnelController extends AbstractController
         return $this->withCookie(new JsonResponse(['saved' => true]), $request);
     }
 
-    /** P11.4 — dépôt de photos ou de PDF (plusieurs fichiers à la fois), limité par IP. */
+    /**
+     * P11.4 — dépôt de photos ou de PDF (plusieurs fichiers à la fois), limité par IP. Avec JavaScript (Accept: JSON),
+     * fichier par fichier : la réponse décrit les fichiers ajoutés (vignette, retrait) et les refus, sans rechargement.
+     */
     #[Route('/fichiers', name: 'request_upload', methods: ['POST'], priority: 10)]
     public function upload(Request $request, #[Autowire(service: 'limiter.request_upload')] RateLimiterFactory $limiter): Response
     {
         $json = 'json' === $request->getPreferredFormat();
         // Au-delà de post_max_size, PHP vide toute la requête (jeton compris) : on le dit, plutôt qu'un refus de jeton.
         if (0 === $request->request->count() && 0 === $request->files->count() && (int) $request->headers->get('Content-Length') > 0) {
-            $message = \sprintf('Fichier trop lourd : %d Mo maximum.', $this->maxUploadMb());
-            if ($json) {
-                return new JsonResponse(['accepted' => 0, 'errors' => [$message]], Response::HTTP_REQUEST_ENTITY_TOO_LARGE);
-            }
-            $this->addFlash('error', $message);
-
-            return $this->toStep($request, RequestDraftEditor::STEP_PHOTOS);
+            return $this->uploadOutcome($request, [], [\sprintf('Fichier trop lourd : %d Mo maximum.', $this->maxUploadMb())], Response::HTTP_REQUEST_ENTITY_TOO_LARGE);
+        }
+        if ($json && !$this->isCsrfTokenValid(self::CSRF, $request->request->getString('_token'))) {
+            return $this->uploadOutcome($request, [], [self::EXPIRED_MESSAGE], Response::HTTP_FORBIDDEN);
         }
         $this->assertCsrf($request);
         $owner = $this->owner($request);
-        $draft = $this->draft($owner) ?? throw new AccessDeniedHttpException();
+        $draft = $this->draft($owner);
+        if (null === $draft) {
+            return $this->uploadOutcome($request, [], [self::EXPIRED_MESSAGE], Response::HTTP_CONFLICT);
+        }
         $files = $request->files->all('files');
-        $accepted = 0;
+        // « Remplacer » : un seul fichier, qui prend la place de celui-ci.
+        $replaces = 1 === preg_match('/^'.self::UUID.'$/', $request->request->getString('replaces')) && 1 === \count($files) ? $request->request->getString('replaces') : null;
+        $known = array_map(static fn (DraftAttachmentView $a): string => $a->fileId, $draft->attachments);
+        $added = [];
         $errors = [];
         foreach ($files as $file) {
             if (!$file instanceof UploadedFile) {
@@ -396,49 +406,68 @@ final class RequestTunnelController extends AbstractController
                 continue;
             }
             if (!$limiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
-                throw new TooManyRequestsHttpException(null, 'Trop de fichiers envoyés : réessayez plus tard.');
+                $errors[] = \sprintf('« %s » : trop de fichiers envoyés depuis votre connexion, réessayez dans une heure.', $name);
+                break;
             }
             try {
-                $this->commands->dispatch(new AddDraftAttachment($owner, $draft->id, $file->getPathname(), $file->getClientOriginalName()));
-                ++$accepted;
+                $this->commands->dispatch(new AddDraftAttachment($owner, $draft->id, $file->getPathname(), $file->getClientOriginalName(), $replaces));
             } catch (DraftRejected $e) {
                 $errors[] = \sprintf('« %s » : %s', $name, $e->getMessage());
             }
         }
-        // Envoi fichier par fichier avec progression (Figma 99:2230) : réponse JSON (erreurs affichées sur la vignette du
-        // fichier), la page est rechargée une fois tous les fichiers traités.
-        if ($json) {
-            return new JsonResponse(['accepted' => $accepted, 'errors' => $errors], [] === $errors ? Response::HTTP_OK : Response::HTTP_UNPROCESSABLE_ENTITY);
+        if ([] === $files) {
+            $errors[] = 'Choisissez au moins un fichier.';
         }
-        foreach ($errors as $error) {
-            $this->addFlash('error', $error);
-        }
-        if ($accepted > 0) {
-            $this->addFlash('success', 1 === $accepted ? 'Fichier ajouté : il sera visible après son analyse de sécurité.' : \sprintf('%d fichiers ajoutés : ils seront visibles après leur analyse de sécurité.', $accepted));
-        } elseif ([] === $files) {
-            $this->addFlash('error', 'Choisissez au moins un fichier.');
+        foreach ($this->draft($owner)->attachments ?? [] as $attachment) {
+            if (!\in_array($attachment->fileId, $known, true)) {
+                $added[] = $attachment;
+            }
         }
 
-        return $this->toStep($request, RequestDraftEditor::STEP_PHOTOS);
+        return $this->uploadOutcome($request, $added, $errors, [] === $errors ? Response::HTTP_OK : Response::HTTP_UNPROCESSABLE_ENTITY);
+    }
+
+    /** État des fichiers du brouillon (analyse antivirus en cours, terminée ou refusée), interrogé par l'étape 3. */
+    #[Route('/fichiers/etat', name: 'request_upload_status', methods: ['GET'], priority: 20)]
+    public function uploadStatus(Request $request): JsonResponse
+    {
+        $draft = $this->draft($this->owner($request));
+
+        return new JsonResponse(['files' => array_map($this->fileJson(...), $draft->attachments ?? [])], Response::HTTP_OK, ['Cache-Control' => 'private, no-store']);
     }
 
     #[Route('/fichiers/{id}/supprimer', name: 'request_upload_delete', requirements: ['id' => self::UUID], methods: ['POST'], priority: 10)]
     public function deleteUpload(Request $request, string $id): Response
     {
+        $json = 'json' === $request->getPreferredFormat();
+        if ($json && !$this->isCsrfTokenValid(self::CSRF, $request->request->getString('_token'))) {
+            return new JsonResponse(['removed' => false, 'error' => self::EXPIRED_MESSAGE], Response::HTTP_FORBIDDEN);
+        }
         $this->assertCsrf($request);
         try {
             $this->commands->dispatch(new RemoveDraftAttachment($this->owner($request), $id));
-            $this->addFlash('success', 'Fichier retiré.');
         } catch (DraftRejected $e) {
+            if ($json) {
+                return new JsonResponse(['removed' => false, 'error' => $e->getMessage()], Response::HTTP_NOT_FOUND);
+            }
             $this->addFlash('error', $e->getMessage());
+
+            return $this->toStep($request, RequestDraftEditor::STEP_PHOTOS);
         }
+        if ($json) {
+            return new JsonResponse(['removed' => true]);
+        }
+        $this->addFlash('success', 'Fichier retiré.');
 
         return $this->toStep($request, RequestDraftEditor::STEP_PHOTOS);
     }
 
-    /** Aperçu d'une pièce du brouillon, pour son seul propriétaire, une fois analysée (lecture journalisée). */
+    /**
+     * Aperçu d'une pièce du brouillon, pour son seul propriétaire, une fois analysée (lecture journalisée) ; `?vignette=1` :
+     * vignette légère (WebP) pour la liste, la photo d'origine pouvant peser plusieurs Mo.
+     */
     #[Route('/fichiers/{id}', name: 'request_upload_view', requirements: ['id' => self::UUID], methods: ['GET'], priority: 10)]
-    public function viewUpload(Request $request, string $id, FileReader $reader): Response
+    public function viewUpload(Request $request, string $id, FileReader $reader, ImageThumbnailer $thumbnails): Response
     {
         $owner = $this->owner($request);
         $draft = $this->draft($owner);
@@ -457,16 +486,58 @@ final class RequestTunnelController extends AbstractController
         } catch (StoredFileNotFound) {
             throw new NotFoundHttpException();
         }
+        $headers = ['Content-Disposition' => 'inline', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff'];
+        if ($attachment->image && $request->query->getBoolean('vignette')) {
+            try {
+                return new Response($thumbnails->thumbnail($stream, self::THUMBNAIL_SIDE), Response::HTTP_OK, ['Content-Type' => ImageThumbnailer::MIME] + $headers);
+            } catch (\RuntimeException) {
+                throw new NotFoundHttpException(); // la vignette affiche alors l'icône du fichier
+            } finally {
+                fclose($stream);
+            }
+        }
 
         return new StreamedResponse(static function () use ($stream): void {
             fpassthru($stream);
             fclose($stream);
-        }, Response::HTTP_OK, [
-            'Content-Type' => $file->type->value,
-            'Content-Disposition' => 'inline',
-            'Cache-Control' => 'private, no-store',
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
+        }, Response::HTTP_OK, ['Content-Type' => $file->type->value] + $headers);
+    }
+
+    /**
+     * Issue d'un envoi : JSON pour l'envoi avec progression (fichiers ajoutés et refus), sinon messages et retour à l'étape.
+     *
+     * @param list<DraftAttachmentView> $added
+     * @param list<string>              $errors
+     */
+    private function uploadOutcome(Request $request, array $added, array $errors, int $status): Response
+    {
+        if ('json' === $request->getPreferredFormat()) {
+            return $this->withCookie(new JsonResponse(['accepted' => \count($added), 'files' => array_map($this->fileJson(...), $added), 'errors' => $errors], $status), $request);
+        }
+        foreach ($errors as $error) {
+            $this->addFlash('error', $error);
+        }
+        if ([] !== $added) {
+            $this->addFlash('success', 1 === \count($added) ? 'Fichier ajouté : il sera visible après son analyse de sécurité.' : \sprintf('%d fichiers ajoutés : ils seront visibles après leur analyse de sécurité.', \count($added)));
+        }
+
+        return $this->toStep($request, RequestDraftEditor::STEP_PHOTOS);
+    }
+
+    /** @return array{id: string, name: string, status: string, image: bool, view: string, thumbnail: string, delete: string} */
+    private function fileJson(DraftAttachmentView $file): array
+    {
+        $view = $this->generateUrl('request_upload_view', ['id' => $file->fileId]);
+
+        return [
+            'id' => $file->fileId,
+            'name' => $file->name,
+            'status' => $file->status,
+            'image' => $file->image,
+            'view' => $view,
+            'thumbnail' => $view.'?vignette=1',
+            'delete' => $this->generateUrl('request_upload_delete', ['id' => $file->fileId]),
+        ];
     }
 
     /** @param array<array-key, mixed>|null $posted saisie refusée à réafficher */

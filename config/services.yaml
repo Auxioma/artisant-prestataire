@@ -116,6 +116,7 @@ services:
     App\Shared\Application\Storage\Port\ObjectStorage: '@App\Shared\Infrastructure\Storage\FlysystemObjectStorage'
     App\Shared\Application\Storage\Port\FileSanitizer: '@App\Shared\Infrastructure\Storage\NativeFileSanitizer'
     App\Shared\Application\Storage\Port\AntivirusScanner: '@App\Shared\Infrastructure\Storage\ClamAvScanner'
+    App\Shared\Application\Storage\Port\ImageThumbnailer: '@App\Shared\Infrastructure\Storage\GdImageThumbnailer'
     App\Shared\Application\Storage\Port\EnvelopeEncryption: '@App\Shared\Infrastructure\Storage\SodiumEnvelopeEncryption'
     App\Shared\Application\Security\SecretBox: '@App\Shared\Infrastructure\Storage\SodiumEnvelopeEncryption'
     App\Shared\Application\Storage\Port\StoredFileRepository: '@App\Shared\Infrastructure\Storage\DbalStoredFileRepository'

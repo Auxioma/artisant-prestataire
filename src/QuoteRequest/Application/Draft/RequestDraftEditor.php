@@ -358,8 +358,15 @@ final readonly class RequestDraftEditor implements CommandHandler
         if ($draft->step < self::STEP_PHOTOS) {
             throw new DraftRejected('Terminez d’abord les étapes précédentes.');
         }
+        $replaced = null;
+        foreach ($draft->attachments as $attachment) {
+            $replaced = $attachment->fileId === $command->replacesFileId ? $attachment : $replaced;
+        }
+        if (null !== $command->replacesFileId && null === $replaced) {
+            throw new DraftRejected('Le fichier à remplacer n’est plus dans votre demande.');
+        }
         $max = $this->settings->int(SettingKey::RequestsMaxPhotos);
-        if (\count($draft->attachments) >= $max) {
+        if (\count($draft->attachments) - (null === $replaced ? 0 : 1) >= $max) {
             throw new DraftRejected(\sprintf('%d fichiers au maximum par demande.', $max));
         }
         try {
@@ -371,7 +378,13 @@ final readonly class RequestDraftEditor implements CommandHandler
         }
         $now = $this->clock->now();
         $this->store($command->owner, $draft->with([], $draft->step, $now));
-        $this->drafts->attach($draft->id, $file->id, $file->originalName ?? 'photo', $now);
+        if (null === $replaced) {
+            $this->drafts->attach($draft->id, $file->id, $file->originalName ?? 'photo', $now);
+
+            return;
+        }
+        $this->drafts->replace($draft->id, $replaced->fileId, $file->id, $file->originalName ?? 'photo', $now);
+        $this->shredder->shred($replaced->fileId, self::SHRED_REASON, $command->owner->userId);
     }
 
     private function detach(RemoveDraftAttachment $command): void

@@ -135,7 +135,7 @@ final class RequestTunnelTest extends WebTestCase
         ]]);
         $crawler = $this->client->followRedirect();
         self::assertStringContainsString('« faux.png » : Ce fichier n’est pas accepté', $crawler->filter('.tm-toasts')->text());
-        self::assertSelectorTextContains('.tm-request-file', 'Analyse en cours');
+        self::assertSelectorTextContains('.tm-request-file', 'Analyse de sécurité');
 
         // Envoi avec progression (JavaScript) : refus renvoyés en JSON, pour être affichés au visiteur.
         $crawler = $this->client->request('GET', '/demande-de-devis/3');
@@ -157,6 +157,22 @@ final class RequestTunnelTest extends WebTestCase
         $this->client->request('GET', (string) $crawler->filter('.tm-request-file img')->attr('src'));
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('no-store', (string) $this->client->getResponse()->headers->get('Cache-Control'), 'aperçu jamais mis en cache');
+        self::assertSame('image/webp', $this->client->getResponse()->headers->get('Content-Type'), 'vignette légère, pas la photo entière');
+        $this->client->request('GET', '/demande-de-devis/fichiers/etat', [], [], ['HTTP_ACCEPT' => 'application/json']);
+        $state = json_decode((string) $this->client->getResponse()->getContent(), true, 512, \JSON_THROW_ON_ERROR);
+        self::assertIsArray($state);
+        self::assertIsArray($state['files']);
+        self::assertIsArray($state['files'][0]);
+        self::assertSame(['id' => $fileId, 'status' => 'available'], ['id' => $state['files'][0]['id'], 'status' => $state['files'][0]['status']]);
+
+        // « Remplacer » : le nouveau fichier prend la place de l'ancien, qui est détruit.
+        $this->client->request('POST', '/demande-de-devis/fichiers', ['_token' => $this->token($crawler), 'replaces' => $fileId], ['files' => [new UploadedFile(StorageSamples::file(StorageSamples::png()), 'nouvelle.png', 'image/png', null, true)]], ['HTTP_ACCEPT' => 'application/json']);
+        self::assertResponseIsSuccessful();
+        $newId = DbalValue::string($this->connection->fetchOne('SELECT file_id FROM request.draft_attachment'));
+        self::assertNotSame($fileId, $newId);
+        self::assertSame(1, DbalValue::int($this->connection->fetchOne('SELECT count(*) FROM request.draft_attachment')), 'remplacé, pas ajouté');
+        self::assertSame('shredded', DbalValue::string($this->connection->fetchOne('SELECT status FROM shared.stored_file WHERE id = :id', ['id' => $fileId])));
+        $fileId = $newId;
 
         $owner = $this->client->getCookieJar()->get(RequestTunnelController::COOKIE, '/demande-de-devis');
         $this->client->getCookieJar()->clear();

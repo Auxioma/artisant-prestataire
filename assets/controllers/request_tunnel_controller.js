@@ -8,18 +8,27 @@ import { Controller } from '@hotwired/stimulus';
  * étape est enregistrée à l'envoi du formulaire.
  */
 const AUTOSAVE_MS = 10000;
-/* Erreurs d'envoi de fichiers conservées le temps du rechargement de la page (étape 3). */
-const UPLOAD_ERRORS_KEY = 'tm-request-upload-errors';
+/* Étape 3 : suivi de l'analyse antivirus (toutes les 2,5 s, au plus 2 min ; au-delà, la photo sera jointe plus tard). */
+const SCAN_POLL_MS = 2500;
+const SCAN_POLL_MAX = 48;
+/* Aperçu local (avant la fin de l'envoi) : petite image « data: », seule source locale permise par la CSP du site. */
+const PREVIEW_SIDE = 480;
 /* Messages selon le statut HTTP quand la réponse n'en donne pas. */
 const UPLOAD_STATUS_MESSAGES = {
+    0: 'connexion interrompue, réessayez',
     403: 'la page a expiré, rechargez-la puis réessayez',
     413: 'fichier trop lourd',
-    429: 'trop de fichiers envoyés, réessayez plus tard',
+    429: 'trop de fichiers envoyés depuis votre connexion, réessayez dans une heure',
+};
+const STATE_LABELS = {
+    quarantined: 'Analyse de sécurité…',
+    available: 'Ajoutée',
+    rejected: 'Refusée (fichier non conforme)',
 };
 
 export default class extends Controller {
     static targets = ['form', 'status', 'category', 'jobSelect', 'question', 'address', 'addressList', 'addressInsee', 'addressPostal', 'dateField',
-        'upload', 'uploadSubmit', 'uploadErrors', 'files', 'city', 'cityInsee', 'cityList'];
+        'upload', 'uploadSubmit', 'uploadErrors', 'uploadFull', 'files', 'tileTemplate', 'replaceInput', 'city', 'cityInsee', 'cityList'];
     static values = { url: String, step: Number };
 
     connect() {
@@ -30,14 +39,16 @@ export default class extends Controller {
         if (this.hasUploadSubmitTarget) {
             this.uploadSubmitTarget.hidden = true; // envoi immédiat avec progression
         }
-        if (this.hasUploadErrorsTarget) {
-            this.showUploadErrors(JSON.parse(window.sessionStorage.getItem(UPLOAD_ERRORS_KEY) || '[]'));
-            window.sessionStorage.removeItem(UPLOAD_ERRORS_KEY);
+        if (this.hasFilesTarget) {
+            this.queue = Promise.resolve();
+            this.filesTarget.querySelectorAll('[data-role=replace]').forEach((button) => { button.hidden = false; });
+            this.pollScan();
         }
     }
 
     disconnect() {
         window.clearInterval(this.timer);
+        window.clearTimeout(this.scanTimer);
     }
 
     changed() {
@@ -191,10 +202,15 @@ export default class extends Controller {
         }
     }
 
-    /* Étape 3 (Figma 99:2230) : envoi immédiat de chaque fichier, avec progression, puis rechargement de la liste. */
+    /*
+     * Étape 3 (Figma 99:2230) : chaque fichier choisi apparaît aussitôt (aperçu local), puis part à son tour avec sa
+     * progression ; la réponse du serveur le rattache au brouillon (retrait, remplacement, analyse suivie) sans
+     * rechargement de la page.
+     */
     filesChosen(event) {
-        this.uploadFiles(Array.from(event.target.files || []));
+        const files = Array.from(event.target.files || []);
         event.target.value = '';
+        this.enqueue(files);
     }
 
     dragOver(event) {
@@ -209,38 +225,267 @@ export default class extends Controller {
     drop(event) {
         event.preventDefault();
         this.dragLeave();
-        this.uploadFiles(Array.from(event.dataTransfer?.files || []));
+        this.enqueue(Array.from(event.dataTransfer?.files || []));
     }
 
-    async uploadFiles(files) {
+    enqueue(files) {
         if (files.length === 0) {
             return;
         }
         this.showUploadErrors([]);
-        const { maxBytes, maxMb, remaining } = this.uploadTarget.dataset;
-        const token = this.uploadTarget.querySelector('input[name="_token"]').value;
         const errors = [];
-        let accepted = 0;
-        for (const [index, file] of files.entries()) {
-            // Contrôles faits avant l'envoi : rien ne part pour un fichier que le serveur refuserait.
-            if (index >= Number(remaining)) {
-                errors.push(`« ${file.name} » : ${remaining} fichier(s) de plus au maximum.`);
-            } else if (file.size > Number(maxBytes)) {
-                errors.push(`« ${file.name} » : fichier trop lourd (${maxMb} Mo maximum).`);
-            } else {
-                const result = await this.uploadOne(file, token);
-                accepted += result.accepted;
-                errors.push(...result.errors);
+        for (const file of files) {
+            const error = this.precheck(file, this.tiles().length);
+            if (error) {
+                errors.push(error);
+                continue;
             }
+            const tile = this.newTile(file);
+            this.filesTarget.append(tile);
+            this.queue = this.queue.then(() => this.uploadInto(tile, file));
         }
-        if (accepted === 0) {
-            this.filesTarget.querySelectorAll('.tm-request-file--uploading').forEach((tile) => tile.remove());
-            this.showUploadErrors(errors);
+        this.showUploadErrors(errors);
+        this.refreshCapacity();
+        this.queue = this.queue.then(() => this.pollScan());
+    }
+
+    /* Contrôles faits avant l'envoi : rien ne part pour un fichier que le serveur refuserait. */
+    precheck(file, count) {
+        const { maxBytes, maxMb, maxFiles } = this.uploadTarget.dataset;
+        if (count >= Number(maxFiles)) {
+            return `« ${file.name} » : ${maxFiles} fichiers au maximum par demande.`;
+        }
+        if (file.size > Number(maxBytes)) {
+            return `« ${file.name} » : fichier trop lourd (${maxMb} Mo maximum).`;
+        }
+
+        return null;
+    }
+
+    tiles() {
+        return Array.from(this.filesTarget.querySelectorAll('.tm-request-file'));
+    }
+
+    newTile(file) {
+        const tile = this.tileTemplateTarget.content.firstElementChild.cloneNode(true);
+        tile.querySelector('[data-role=name]').textContent = file.name;
+        tile.querySelector('[data-role=name]').title = file.name;
+        if (file.type.startsWith('image/')) {
+            this.localPreview(tile, file);
+        }
+        this.setState(tile, 'uploading', 'En attente…');
+
+        return tile;
+    }
+
+    /* Aperçu immédiat, réduit dans le navigateur ; sans effet si l'image ne peut pas être décodée (l'icône reste). */
+    async localPreview(tile, file) {
+        try {
+            const bitmap = await createImageBitmap(file);
+            const ratio = Math.min(1, PREVIEW_SIDE / Math.max(bitmap.width, bitmap.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(bitmap.width * ratio));
+            canvas.height = Math.max(1, Math.round(bitmap.height * ratio));
+            canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+            bitmap.close();
+            const image = tile.querySelector('[data-role=image]');
+            if (image.getAttribute('src')) {
+                return; // vignette du serveur déjà affichée
+            }
+            image.src = canvas.toDataURL('image/jpeg', 0.8);
+            image.alt = `Photo ajoutée : ${file.name}`;
+            image.hidden = false;
+            tile.querySelector('[data-role=icon]').hidden = true;
+        } catch {
+            // format non décodable par le navigateur : l'icône reste affichée
+        }
+    }
+
+    /* Envoie un fichier dans sa vignette (`replaces` : fichier remplacé) ; résout par true si le fichier est enregistré. */
+    uploadInto(tile, file, replaces = null) {
+        const progress = tile.querySelector('[data-role=progress]');
+        progress.hidden = false;
+        this.setState(tile, 'uploading', 'Envoi 0 %');
+
+        return new Promise((resolve) => {
+            const data = new FormData();
+            data.append('_token', this.uploadTarget.querySelector('input[name="_token"]').value);
+            data.append('files[]', file, file.name);
+            if (replaces) {
+                data.append('replaces', replaces);
+            }
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', this.uploadTarget.action);
+            xhr.setRequestHeader('Accept', 'application/json');
+            xhr.upload.addEventListener('progress', (e) => {
+                if (e.lengthComputable) {
+                    const pct = Math.round((e.loaded / e.total) * 100);
+                    progress.value = pct;
+                    this.setState(tile, 'uploading', pct < 100 ? `Envoi ${pct} %` : 'Traitement…');
+                }
+            });
+            xhr.upload.addEventListener('load', () => this.setState(tile, 'uploading', 'Traitement…'));
+            xhr.addEventListener('loadend', () => {
+                progress.hidden = true;
+                const body = this.json(xhr.responseText);
+                const stored = Array.isArray(body?.files) ? body.files[0] : null;
+                if (stored) {
+                    this.attachTile(tile, stored);
+                } else {
+                    this.discardTile(tile);
+                    const errors = Array.isArray(body?.errors) && body.errors.length > 0 ? body.errors : [`« ${file.name} » : ${UPLOAD_STATUS_MESSAGES[xhr.status] ?? 'envoi impossible pour le moment, réessayez'}.`];
+                    this.showUploadErrors([...this.currentErrors(), ...errors]);
+                }
+                resolve(Boolean(stored));
+            });
+            xhr.send(data);
+        });
+    }
+
+    /* Vignette rattachée au fichier enregistré : lien vers la photo entière, retrait et remplacement. */
+    attachTile(tile, stored) {
+        tile.dataset.fileId = stored.id;
+        tile.querySelector('[data-role=preview]').href = stored.view;
+        tile.querySelector('[data-role=remove]').action = stored.delete;
+        tile.querySelector('[data-role=actions]').hidden = false;
+        tile.querySelector('[data-role=replace]').hidden = false;
+        tile.querySelectorAll('[aria-label^="Retirer"], [aria-label^="Remplacer"]').forEach((button) => {
+            button.setAttribute('aria-label', `${button.getAttribute('aria-label').split(' ')[0]} ${stored.name}`);
+        });
+        this.applyStatus(tile, stored);
+    }
+
+    applyStatus(tile, stored) {
+        this.setState(tile, stored.status, STATE_LABELS[stored.status] ?? '');
+        const preview = tile.querySelector('[data-role=preview]');
+        const available = stored.status === 'available';
+        preview.toggleAttribute('aria-disabled', !available);
+        preview.tabIndex = available ? 0 : -1;
+        const image = tile.querySelector('[data-role=image]');
+        if (available && stored.image && !image.getAttribute('src')) {
+            image.src = stored.thumbnail;
+            image.alt = `Photo ajoutée : ${stored.name} (ouvrir en grand)`;
+            image.hidden = false;
+            tile.querySelector('[data-role=icon]').hidden = true;
+        }
+    }
+
+    setState(tile, status, label) {
+        tile.dataset.status = status;
+        const state = tile.querySelector('[data-role=state]');
+        state.textContent = label;
+        state.classList.toggle('tm-request-file__state--pending', status === 'uploading' || status === 'quarantined');
+        state.classList.toggle('tm-request-file__state--refused', status === 'rejected');
+    }
+
+    discardTile(tile) {
+        tile.remove();
+        this.refreshCapacity();
+    }
+
+    refreshCapacity() {
+        const full = this.tiles().length >= Number(this.uploadTarget.dataset.maxFiles);
+        this.uploadTarget.hidden = full;
+        if (this.hasUploadFullTarget) {
+            this.uploadFullTarget.hidden = !full;
+        }
+    }
+
+    /* Suit l'analyse antivirus des fichiers en attente, sans recharger la page. */
+    pollScan(attempt = 0) {
+        window.clearTimeout(this.scanTimer);
+        const pending = () => this.tiles().filter((tile) => tile.dataset.status === 'quarantined');
+        if (pending().length === 0) {
+            return;
+        }
+        if (attempt >= SCAN_POLL_MAX) {
+            pending().forEach((tile) => this.setState(tile, 'quarantined', 'Analyse en cours : vous pouvez continuer, la photo sera jointe.'));
 
             return;
         }
-        window.sessionStorage.setItem(UPLOAD_ERRORS_KEY, JSON.stringify(errors));
-        window.location.reload();
+        this.scanTimer = window.setTimeout(async () => {
+            try {
+                const response = await fetch(this.uploadTarget.dataset.statusUrl, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+                const body = response.ok ? await response.json() : null;
+                for (const stored of body?.files ?? []) {
+                    const tile = this.filesTarget.querySelector(`.tm-request-file[data-file-id="${stored.id}"]`);
+                    if (tile && tile.dataset.status === 'quarantined' && stored.status !== 'quarantined') {
+                        this.applyStatus(tile, stored);
+                    }
+                }
+            } catch {
+                // réseau momentanément indisponible : nouvel essai au tour suivant
+            }
+            this.pollScan(attempt + 1);
+        }, SCAN_POLL_MS);
+    }
+
+    /* « Retirer » : sans rechargement ; sans JavaScript, le formulaire est envoyé normalement. */
+    async removeFile(event) {
+        event.preventDefault();
+        const tile = event.target.closest('.tm-request-file');
+        this.showUploadErrors([]);
+        const error = await this.deleteStored(tile);
+        if (error) {
+            this.showUploadErrors([error]);
+        }
+    }
+
+    async deleteStored(tile) {
+        const form = tile.querySelector('[data-role=remove]');
+        tile.classList.add('is-busy');
+        try {
+            const response = await fetch(form.action, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+            const body = this.json(await response.text());
+            if (!body?.removed) {
+                tile.classList.remove('is-busy');
+
+                return body?.error ?? `« ${tile.querySelector('[data-role=name]').textContent} » : retrait impossible pour le moment, réessayez.`;
+            }
+        } catch {
+            tile.classList.remove('is-busy');
+
+            return 'Connexion interrompue : le fichier n’a pas été retiré, réessayez.';
+        }
+        this.discardTile(tile);
+
+        return null;
+    }
+
+    /* « Remplacer » : un nouveau fichier prend la place de celui de la vignette. */
+    replaceFile(event) {
+        this.replacing = event.target.closest('.tm-request-file');
+        this.replaceInputTarget.click();
+    }
+
+    async replaceChosen(event) {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        const old = this.replacing;
+        this.replacing = null;
+        if (!file || !old?.dataset.fileId) {
+            return;
+        }
+        this.showUploadErrors([]);
+        // Le nouveau fichier prend la place de l'ancien : contrôlé comme s'il n'y avait pas un fichier de plus.
+        const error = this.precheck(file, this.tiles().length - 1);
+        if (error) {
+            this.showUploadErrors([error]);
+
+            return;
+        }
+        const tile = this.newTile(file);
+        old.before(tile);
+        old.classList.add('is-busy');
+        this.queue = this.queue.then(async () => {
+            if (await this.uploadInto(tile, file, old.dataset.fileId)) {
+                old.remove(); // retiré et détruit par le serveur
+            } else {
+                old.classList.remove('is-busy');
+            }
+            this.refreshCapacity();
+            this.pollScan();
+        });
     }
 
     showUploadErrors(errors) {
@@ -257,53 +502,16 @@ export default class extends Controller {
         this.uploadErrorsTarget.hidden = errors.length === 0;
     }
 
-    /* Envoie un fichier ; résout toujours avec { accepted, errors } (y compris en cas d'échec réseau ou serveur). */
-    uploadOne(file, token) {
-        const tile = document.createElement('li');
-        tile.className = 'tm-request-file tm-request-file--uploading';
-        const preview = document.createElement('div');
-        preview.className = 'tm-request-file__preview';
-        const bar = document.createElement('progress');
-        bar.className = 'tm-request-file__progress';
-        bar.max = 100;
-        bar.value = 0;
-        const label = document.createElement('span');
-        label.className = 'tm-request-file__name';
-        label.textContent = `0 % · ${file.name}`;
-        tile.append(preview, bar, label);
-        this.filesTarget.append(tile);
+    currentErrors() {
+        return this.hasUploadErrorsTarget ? Array.from(this.uploadErrorsTarget.querySelectorAll('li'), (item) => item.textContent) : [];
+    }
 
-        return new Promise((resolve) => {
-            const data = new FormData();
-            data.append('_token', token);
-            data.append('files[]', file, file.name);
-            const xhr = new XMLHttpRequest();
-            xhr.open('POST', this.uploadTarget.action);
-            xhr.setRequestHeader('Accept', 'application/json');
-            xhr.upload.addEventListener('progress', (e) => {
-                if (e.lengthComputable) {
-                    const pct = Math.round((e.loaded / e.total) * 100);
-                    bar.value = pct;
-                    label.textContent = `${pct} % · ${file.name}`;
-                }
-            });
-            xhr.addEventListener('loadend', () => {
-                let body = null;
-                try {
-                    body = JSON.parse(xhr.responseText);
-                } catch {
-                    body = null;
-                }
-                const accepted = Number(body?.accepted ?? 0);
-                const errors = Array.isArray(body?.errors) ? body.errors : [];
-                if (accepted === 0 && errors.length === 0) {
-                    const reason = xhr.status === 0 ? 'connexion interrompue, réessayez' : (UPLOAD_STATUS_MESSAGES[xhr.status] ?? 'envoi impossible pour le moment, réessayez');
-                    errors.push(`« ${file.name} » : ${reason}.`);
-                }
-                resolve({ accepted, errors });
-            });
-            xhr.send(data);
-        });
+    json(text) {
+        try {
+            return JSON.parse(text);
+        } catch {
+            return null;
+        }
     }
 
     /* Étape 4 : date au format français jj/mm/aaaa, barres obliques ajoutées pendant la saisie. */

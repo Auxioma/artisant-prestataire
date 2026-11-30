@@ -1,0 +1,25 @@
+{#- P11.4 — vignette d'un fichier de l'étape 3 : aperçu léger (ouvre la photo entière), état de l'analyse, « Retirer » et « Remplacer ».
+    Rendue par le serveur pour les fichiers du brouillon ; `file` vide : modèle (<template>) complété par le JavaScript pour un envoi en cours. -#}
+{% set status = file.status ?? 'uploading' %}
+{% set view_url = file ? path('request_upload_view', {id: file.fileId}) : '' %}
+<li class="tm-request-file" data-file-id="{{ file.fileId ?? '' }}" data-status="{{ status }}">
+    <a class="tm-request-file__preview" href="{{ view_url ?: '#' }}" target="_blank" rel="noopener" data-role="preview"{{ status != 'available' ? ' aria-disabled="true" tabindex="-1"' }}>
+        <img src="{{ file and file.image and status == 'available' ? view_url ~ '?vignette=1' : '' }}" alt="{{ file ? 'Photo ajoutée : ' ~ file.name ~ ' (ouvrir en grand)' : '' }}" loading="lazy" decoding="async" data-role="image"{{ not (file and file.image and status == 'available') ? ' hidden' }}>
+        <span class="tm-request-file__icon" data-role="icon"{{ file and file.image and status == 'available' ? ' hidden' }}><twig:Icon name="{{ file and file.image ? 'camera' : 'file' }}" /></span>
+    </a>
+    <progress class="tm-request-file__progress" max="100" value="0" data-role="progress" hidden></progress>
+    <p class="tm-request-file__state{{ status == 'quarantined' or status == 'uploading' ? ' tm-request-file__state--pending' }}{{ status == 'rejected' ? ' tm-request-file__state--refused' }}" data-role="state" aria-live="polite">
+        {%- if status == 'available' %}Ajoutée
+        {%- elseif status == 'quarantined' %}Analyse de sécurité…
+        {%- elseif status == 'rejected' %}Refusée (fichier non conforme)
+        {%- endif -%}
+    </p>
+    <span class="tm-request-file__name" title="{{ file.name ?? '' }}" data-role="name">{{ file.name ?? '' }}</span>
+    <div class="tm-request-file__actions" data-role="actions"{{ not file ? ' hidden' }}>
+        <form method="post" action="{{ file ? path('request_upload_delete', {id: file.fileId}) : '' }}" data-turbo="false" data-action="submit->request-tunnel#removeFile" data-role="remove">
+            <input type="hidden" name="_token" value="{{ csrf_token(csrf_id) }}">
+            <button type="submit" class="tm-request-file__action" aria-label="Retirer {{ file.name ?? 'ce fichier' }}"><twig:Icon name="x" size="xs" class="tm-icon--inherit" />Retirer</button>
+        </form>
+        <button type="button" class="tm-request-file__action" data-action="request-tunnel#replaceFile" data-role="replace" hidden aria-label="Remplacer {{ file.name ?? 'ce fichier' }}"><twig:Icon name="upload" size="xs" class="tm-icon--inherit" />Remplacer</button>
+    </div>
+</li>
