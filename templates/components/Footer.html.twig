@@ -55,7 +55,7 @@
             {% endfor %}
 
             {% if tm_route_exists('content_newsletter_subscribe') %}
-                <form class="tm-footer__newsletter" id="newsletter" method="post" action="{{ tm_path('content_newsletter_subscribe') }}">
+                <form class="tm-footer__newsletter" id="newsletter" method="post" action="{{ tm_path('content_newsletter_subscribe') }}" data-turbo="false">
                     <p class="tm-footer__title">{{ tm_label('footer.newsletter_title', 'Restez informé') }}</p>
                     <p class="tm-footer__text">{{ tm_label('footer.newsletter_text', 'Recevez nos actualités, offres et nouveautés.') }}</p>
                     <label class="tm-visually-hidden" for="newsletter_email">Votre adresse e-mail</label>

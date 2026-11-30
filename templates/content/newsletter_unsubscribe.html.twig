@@ -13,7 +13,7 @@
         <h1>Se désinscrire de la newsletter</h1>
         {% if error %}<p class="tm-error-page__text" role="alert">{{ error }}</p>{% endif %}
         <p class="tm-error-page__text">Confirmez pour ne plus recevoir nos actualités, offres et nouveautés.</p>
-        <form method="post" action="{{ path('content_newsletter_unsubscribe', {token: token}) }}">
+        <form method="post" action="{{ path('content_newsletter_unsubscribe', {token: token}) }}" data-turbo="false">
             <twig:Button type="submit">Confirmer la désinscription</twig:Button>
         </form>
     {% endif %}

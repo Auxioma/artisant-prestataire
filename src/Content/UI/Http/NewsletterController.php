@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Content\UI\Http;
 
+use App\Content\Application\Newsletter\ConfirmNewsletterSubscription;
 use App\Content\Application\Newsletter\NewsletterRejected;
 use App\Content\Application\Newsletter\SubscribeToNewsletter;
 use App\Content\Application\Newsletter\UnsubscribeFromNewsletter;
@@ -50,12 +51,32 @@ final class NewsletterController extends AbstractController
         }
         try {
             $this->commands->dispatch(new SubscribeToNewsletter($this->ids->next(), $request->request->getString('email'), 'footer', $this->ipAnonymizer->hash($request->getClientIp())));
-            $this->addFlash('success', 'Merci ! Votre inscription à la newsletter est bien enregistrée.');
+            $this->addFlash('success', 'Merci ! Pour finaliser votre inscription, cliquez sur le lien que nous venons de vous envoyer par e-mail (pensez à vérifier vos courriers indésirables).');
         } catch (NewsletterRejected $e) {
             $this->addFlash('error', $e->getMessage());
         }
 
         return $this->redirect($back, Response::HTTP_SEE_OTHER);
+    }
+
+    /** Double opt-in : page de confirmation (bouton) pour qu'un logiciel qui ouvre les liens des e-mails ne confirme pas à la place du destinataire. */
+    #[Route('/newsletter/confirmation/{token}', name: 'content_newsletter_confirm', requirements: ['token' => self::TOKEN], methods: ['GET', 'POST'])]
+    public function confirm(Request $request, string $token): Response
+    {
+        $done = false;
+        $error = null;
+        if ($request->isMethod('POST')) {
+            try {
+                $this->commands->dispatch(new ConfirmNewsletterSubscription($token));
+                $done = true;
+            } catch (NewsletterRejected $e) {
+                $error = $e->getMessage();
+            }
+        }
+        $response = $this->render('content/newsletter_confirm.html.twig', ['token' => $token, 'done' => $done, 'error' => $error]);
+        $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
+
+        return $response;
     }
 
     #[Route('/newsletter/desinscription/{token}', name: 'content_newsletter_unsubscribe', requirements: ['token' => self::TOKEN], methods: ['GET', 'POST'])]

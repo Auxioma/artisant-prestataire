@@ -1,0 +1,21 @@
+{#- Newsletter, double opt-in : confirmation par bouton (lien personnel de l'e-mail E-91), puis accusé. -#}
+{% extends 'base.html.twig' %}
+{% block title %}Confirmation de l’inscription à la newsletter — TrouveMoi{% endblock %}
+{% block meta %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block body %}
+<section class="tm-container tm-error-page">
+    <span class="tm-error-page__picto"><twig:Icon name="mail" /></span>
+    {% if done %}
+        <h1>Inscription confirmée</h1>
+        <p class="tm-error-page__text">Merci ! Vous recevrez désormais nos actualités, offres et nouveautés. Chaque envoi contient un lien pour vous désinscrire.</p>
+        <twig:Button href="{{ path('public_home') }}" variant="secondary">Retour à l’accueil</twig:Button>
+    {% else %}
+        <h1>Confirmer votre inscription à la newsletter</h1>
+        {% if error %}<p class="tm-error-page__text" role="alert">{{ error }}</p>{% endif %}
+        <p class="tm-error-page__text">Un dernier clic pour recevoir nos actualités, offres et nouveautés.</p>
+        <form method="post" action="{{ path('content_newsletter_confirm', {token: token}) }}" data-turbo="false">
+            <twig:Button type="submit">Confirmer mon inscription</twig:Button>
+        </form>
+    {% endif %}
+</section>
+{% endblock %}
