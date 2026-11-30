@@ -76,6 +76,8 @@ jobs:
             php -d memory_limit=512M bin/console --version 2>&1 | tail -1
             s "Migrations"
             php -d memory_limit=512M bin/console doctrine:migrations:up-to-date --no-interaction 2>&1 | grep -vE 'postgres(ql)?://' | tail -3
+            s "Configuration (états seulement, aucune valeur)"
+            php -d memory_limit=512M bin/console app:config:check --no-interaction 2>&1 | grep -vE '^\{|://|@' || true
             s "Accueil"
             curl -s -o /dev/null -w 'https://trouvemoi.pro/ → %{http_code}\n' https://trouvemoi.pro/
             curl -s -o /dev/null -w '/healthz → %{http_code}\n' https://trouvemoi.pro/healthz

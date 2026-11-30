@@ -242,8 +242,13 @@ final readonly class RequestDraftEditor implements CommandHandler
         $changes = [];
         $timing = Timing::tryFrom(self::text($input, 'timing') ?? '');
         $changes['timing'] = null !== $timing ? $timing->value : ($complete ? null : $draft->timing);
-        $date = self::text($input, 'desired_date');
-        $changes['desired_date'] = Timing::Date === $timing ? $date : null;
+        // Saisie française jj/mm/aaaa (ISO accepté) ; une saisie en cours, incomplète, ne remplace pas la date enregistrée.
+        $typedDate = self::text($input, 'desired_date');
+        $date = self::isoDate($typedDate);
+        if (null === $date && null !== $typedDate && !$complete) {
+            $date = $draft->desiredDate;
+        }
+        $changes['desired_date'] = Timing::Date === $timing ? ($date ?? $typedDate) : null;
         $slots = array_values(array_unique(array_filter(\is_array($input['preferred_slots'] ?? null) ? $input['preferred_slots'] : [], static fn (mixed $v): bool => \is_string($v) && null !== PreferredSlot::tryFrom($v))));
         $changes['preferred_slots'] = $slots;
         $occupant = OccupantStatus::tryFrom(self::text($input, 'occupant_status') ?? '');
@@ -320,6 +325,23 @@ final readonly class RequestDraftEditor implements CommandHandler
         }
 
         return '' === $value ? null : $value;
+    }
+
+    /** « jj/mm/aaaa » (format français, jour et mois sur un ou deux chiffres) ou « aaaa-mm-jj » → « aaaa-mm-jj » ; null si la date n'existe pas. */
+    private static function isoDate(?string $value): ?string
+    {
+        if (null === $value) {
+            return null;
+        }
+        if (1 === preg_match('#^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$#', $value, $m)) {
+            [$day, $month, $year] = [(int) $m[1], (int) $m[2], (int) $m[3]];
+        } elseif (1 === preg_match('#^(\d{4})-(\d{2})-(\d{2})$#', $value, $m)) {
+            [$year, $month, $day] = [(int) $m[1], (int) $m[2], (int) $m[3]];
+        } else {
+            return null;
+        }
+
+        return checkdate($month, $day, $year) ? \sprintf('%04d-%02d-%02d', $year, $month, $day) : null;
     }
 
     private function isAcceptableDate(?string $value): bool

@@ -1,0 +1,16 @@
+{#- P17 /cookies tant qu'aucune politique de cookies n'est publiée (BO) : registre des traceurs et « Gérer mes cookies », jamais une page introuvable (lien du pied de page, bandeau de consentement). -#}
+{% extends 'base.html.twig' %}
+{% block title %}Politique de cookies — TrouveMoi{% endblock %}
+{% set canonical_url = url('identity_legal_document', {slug: 'cookies'}) %}
+{% set meta_description = 'Traceurs utilisés sur TrouveMoi.com et gestion de vos choix de cookies.' %}
+{% block body %}
+<article class="tm-container tm-legal">
+    <twig:Breadcrumb :items="[{label: 'Accueil', href: tm_path('public_home')}, {label: 'Politique de cookies'}]" />
+    <h1>Politique de cookies</h1>
+    <div class="tm-legal__layout">
+        <div class="tm-legal__content">
+            {{ include('legal/_cookie_registry.html.twig') }}
+        </div>
+    </div>
+</article>
+{% endblock %}

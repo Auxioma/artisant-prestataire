@@ -58,7 +58,11 @@
     .tm-request-file__preview img { width: 100%; height: 100%; object-fit: cover; }
     .tm-request-file__name { overflow: hidden; color: var(--color-text-muted); font: var(--type-caption); text-overflow: ellipsis; white-space: nowrap; }
     .tm-request-file form { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
-    .tm-request .tm-dropzone input[type='file'] { width: 100%; min-width: 0; }
+    /* Champs fichier visibles (sans JavaScript) seulement : ceux, masqués, des boutons « Ajouter » restent hors du flux. */
+    .tm-request .tm-dropzone input[type='file']:not(.tm-visually-hidden) { width: 100%; min-width: 0; }
+    /* Le champ fichier recouvre son bouton, invisible, même au focus ou au clic (sinon il réapparaît et décale les boutons). */
+    .tm-dropzone__pick { position: relative; overflow: hidden; }
+    .tm-dropzone__pick > input[type='file'] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; clip: auto; cursor: pointer; }
 
     @media (min-width: 1024px) {
         .tm-request__grid { grid-template-columns: minmax(0, 1fr) 360px; gap: var(--space-6); }
@@ -122,6 +126,7 @@
     .tm-radio-card[hidden] { display: none; }
 
     .tm-request__split { display: grid; gap: var(--space-3); }
+    .tm-request__date { max-width: 12rem; } /* jj/mm/aaaa : 10 caractères */
     .tm-request__split > * { min-width: 0; }
     .tm-request__radios { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
     .tm-request__privacy { display: grid; gap: var(--space-1); margin: 0; padding: var(--space-4); border-radius: var(--radius-card); background: var(--color-info-bg); color: var(--color-heading); }

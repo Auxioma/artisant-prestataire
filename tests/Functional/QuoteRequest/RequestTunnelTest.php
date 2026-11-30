@@ -137,6 +137,18 @@ final class RequestTunnelTest extends WebTestCase
         self::assertStringContainsString('« faux.png » : Ce fichier n’est pas accepté', $crawler->filter('.tm-toasts')->text());
         self::assertSelectorTextContains('.tm-request-file', 'Analyse en cours');
 
+        // Envoi avec progression (JavaScript) : refus renvoyés en JSON, pour être affichés au visiteur.
+        $crawler = $this->client->request('GET', '/demande-de-devis/3');
+        $this->client->request('POST', '/demande-de-devis/fichiers', ['_token' => $this->token($crawler)], ['files' => [new UploadedFile(StorageSamples::file('pas une image'), 'autre.png', 'image/png', null, true)]], ['HTTP_ACCEPT' => 'application/json']);
+        self::assertResponseStatusCodeSame(422);
+        $body = json_decode((string) $this->client->getResponse()->getContent(), true, 512, \JSON_THROW_ON_ERROR);
+        self::assertIsArray($body);
+        self::assertSame(0, $body['accepted']);
+        self::assertIsArray($body['errors']);
+        self::assertStringContainsString('« autre.png » : Ce fichier n’est pas accepté', DbalValue::string($body['errors'][0] ?? null));
+        $this->client->request('POST', '/demande-de-devis/fichiers', [], [], ['HTTP_ACCEPT' => 'application/json', 'CONTENT_LENGTH' => '20000000']);
+        self::assertResponseStatusCodeSame(413, 'au-delà de post_max_size, PHP vide la requête : « trop lourd », pas un refus de jeton');
+
         $fileId = DbalValue::string($this->connection->fetchOne('SELECT file_id FROM request.draft_attachment'));
         $scan = self::getContainer()->get(ScanQuarantinedFile::class);
         \assert($scan instanceof ScanQuarantinedFile);

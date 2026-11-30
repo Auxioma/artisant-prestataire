@@ -32,7 +32,14 @@ final class LegalDocumentController extends AbstractController
     public function show(string $slug): Response
     {
         $type = self::type($slug);
-        $document = $this->documents->current($type, $this->clock->now()) ?? throw new NotFoundHttpException();
+        $document = $this->documents->current($type, $this->clock->now());
+        if (null === $document && LegalDocumentType::Cookies === $type) {
+            // Registre des traceurs (configuration) affiché tant que la politique n'est pas publiée au BO.
+            return $this->render('legal/cookies_registry.html.twig');
+        }
+        if (null === $document) {
+            throw new NotFoundHttpException();
+        }
 
         return $this->page($document, $this->documents->versions($type, $this->clock->now()), false);
     }

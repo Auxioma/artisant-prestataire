@@ -10,7 +10,8 @@
     {% set city_label = posted.city ?? (draft.address ? draft.address.city ~ ' (' ~ draft.address.postal_code ~ ')' : '') %}
     {% set city_insee = posted.city_insee ?? draft.address.city_insee ?? '' %}
     {% set timing = posted.timing ?? draft.timing %}
-    {% set desired_date = posted.desired_date ?? draft.desiredDate %}
+    {#- Saisie refusée réaffichée telle quelle ; date enregistrée (ISO) affichée au format français. -#}
+    {% set desired_date = posted.desired_date ?? (draft.desiredDate ? draft.desiredDate|date('d/m/Y') : '') %}
     {% set chosen_slots = posted.preferred_slots ?? draft.preferredSlots %}
     {% set occupant = posted.occupant_status ?? draft.occupantStatus %}
     <form method="post" novalidate data-turbo="false" data-request-tunnel-target="form" data-action="change->request-tunnel#changed input->request-tunnel#changed">
@@ -55,9 +56,13 @@
         </fieldset>
 
         <div data-request-tunnel-target="dateField"{{ timing != 'date' ? ' hidden' }}>
-            <div class="tm-field tm-field--inset{{ errors.desired_date is defined ? ' tm-field--error' }}">
+            {#- Format français imposé (jj/mm/aaaa) : le champ natif « date » suit la langue du navigateur (mm/dd/yyyy en anglais). -#}
+            <div class="tm-field tm-field--inset tm-request__date{{ errors.desired_date is defined ? ' tm-field--error' }}">
                 <label class="tm-field__label" for="desired_date">Date souhaitée</label>
-                <div class="tm-field__control"><input class="tm-field__input" id="desired_date" name="desired_date" type="date" value="{{ desired_date }}" min="{{ min_date|date('Y-m-d') }}" max="{{ max_date|date('Y-m-d') }}"{{ errors.desired_date is defined ? ' aria-invalid="true" aria-describedby="desired_date_error"' }}></div>
+                <div class="tm-field__control"><input class="tm-field__input" id="desired_date" name="desired_date" type="text" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="jj/mm/aaaa" pattern="\d{2}/\d{2}/\d{4}"
+                    value="{{ desired_date }}" aria-describedby="desired_date_help{{ errors.desired_date is defined ? ' desired_date_error' }}"
+                    data-action="input->request-tunnel#maskDate"{{ errors.desired_date is defined ? ' aria-invalid="true"' }}></div>
+                <p class="tm-field__help" id="desired_date_help">Entre le {{ min_date|date('d/m/Y') }} et le {{ max_date|date('d/m/Y') }}</p>
                 {{ include('request/_error.html.twig', {key: 'desired_date'}) }}
             </div>
         </div>

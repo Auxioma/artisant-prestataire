@@ -62,6 +62,16 @@ final class RequestSubmissionTest extends WebTestCase
         self::assertSame('Choisissez une date à venir.', trim($crawler->filter('#desired_date_error')->text()));
         self::assertSame('Indiquez votre statut.', trim($crawler->filter('#occupant_status_error')->text()));
 
+        // Date saisie au format français (jj/mm/aaaa), enregistrée au format ISO et réaffichée en français.
+        $crawler = $this->client->request('POST', '/demande-de-devis/4', ['_token' => $this->token($crawler), 'action' => 'continue', 'address' => '12 rue fictive', 'timing' => 'date', 'desired_date' => '31/02/2099', 'occupant_status' => 'owner']);
+        self::assertSame('Choisissez une date à venir.', trim($crawler->filter('#desired_date_error')->text()), 'date inexistante');
+        $date = new \DateTimeImmutable('today +10 days');
+        $this->client->request('POST', '/demande-de-devis/4', ['_token' => $this->token($crawler), 'action' => 'continue', 'address' => '12 rue fictive', 'timing' => 'date', 'desired_date' => $date->format('d/m/Y'), 'occupant_status' => 'owner']);
+        self::assertResponseRedirects('/demande-de-devis/5', 303);
+        self::assertSame($date->format('Y-m-d'), DbalValue::string($this->connection->fetchOne("SELECT payload->>'desired_date' FROM request.request_draft")));
+        $crawler = $this->client->request('GET', '/demande-de-devis/4');
+        self::assertSame($date->format('d/m/Y'), $crawler->filter('#desired_date')->attr('value'));
+
         $this->client->request('POST', '/demande-de-devis/4', ['_token' => $this->token($crawler), 'action' => 'continue', 'address' => '12 rue fictive', 'timing' => 'week', 'preferred_slots' => ['morning', 'evening', 'inconnu'], 'occupant_status' => 'owner']);
         self::assertResponseRedirects('/demande-de-devis/5', 303);
         $stored = DbalValue::string($this->connection->fetchOne('SELECT payload::text FROM request.request_draft'));

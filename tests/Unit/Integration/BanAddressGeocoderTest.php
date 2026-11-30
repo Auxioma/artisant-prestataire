@@ -53,6 +53,17 @@ final class BanAddressGeocoderTest extends TestCase
         self::assertSame(1, $client->getRequestsCount());
     }
 
+    public function testMunicipalArrondissementIsReturnedAsItsCommune(): void
+    {
+        $feature = static fn (string $citycode, string $postcode, string $city): string => \sprintf('{"geometry":{"coordinates":[5.4,43.3]},"properties":{"label":"1 Rue Fictive %s %s","postcode":"%s","citycode":"%s","city":"%s"}}', $postcode, $city, $postcode, $citycode, $city);
+        $client = new MockHttpClient(new MockResponse('{"features":['.implode(',', [
+            $feature('13215', '13015', 'Marseille'), $feature('75104', '75004', 'Paris'), $feature('69382', '69002', 'Lyon'), $feature('75056', '75001', 'Paris'), $feature('13201', '13001', 'Marseille'), $feature('13119', '13127', 'Vitrolles'),
+        ]).']}'));
+        $codes = array_map(static fn ($a): string => $a->inseeCode, new BanAddressGeocoder($client)->suggest('1 rue fictive', 10, '13055'));
+
+        self::assertSame(['13055', '75056', '69123', '75056', '13055', '13119'], $codes, 'référentiel des communes : Marseille, Paris, Lyon ; autres codes inchangés');
+    }
+
     public function testMalformedFeatureIsIgnored(): void
     {
         $client = new MockHttpClient(new MockResponse('{"features":[{"geometry":{"coordinates":[500,500]},"properties":{"label":"x","postcode":"14000","citycode":"14118","city":"Caen"}}]}'));

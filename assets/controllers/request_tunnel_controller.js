@@ -8,10 +8,18 @@ import { Controller } from '@hotwired/stimulus';
  * étape est enregistrée à l'envoi du formulaire.
  */
 const AUTOSAVE_MS = 10000;
+/* Erreurs d'envoi de fichiers conservées le temps du rechargement de la page (étape 3). */
+const UPLOAD_ERRORS_KEY = 'tm-request-upload-errors';
+/* Messages selon le statut HTTP quand la réponse n'en donne pas. */
+const UPLOAD_STATUS_MESSAGES = {
+    403: 'la page a expiré, rechargez-la puis réessayez',
+    413: 'fichier trop lourd',
+    429: 'trop de fichiers envoyés, réessayez plus tard',
+};
 
 export default class extends Controller {
     static targets = ['form', 'status', 'category', 'jobSelect', 'question', 'address', 'addressList', 'addressInsee', 'addressPostal', 'dateField',
-        'upload', 'uploadSubmit', 'files', 'city', 'cityInsee', 'cityList'];
+        'upload', 'uploadSubmit', 'uploadErrors', 'files', 'city', 'cityInsee', 'cityList'];
     static values = { url: String, step: Number };
 
     connect() {
@@ -21,6 +29,10 @@ export default class extends Controller {
         this.filterJobs();
         if (this.hasUploadSubmitTarget) {
             this.uploadSubmitTarget.hidden = true; // envoi immédiat avec progression
+        }
+        if (this.hasUploadErrorsTarget) {
+            this.showUploadErrors(JSON.parse(window.sessionStorage.getItem(UPLOAD_ERRORS_KEY) || '[]'));
+            window.sessionStorage.removeItem(UPLOAD_ERRORS_KEY);
         }
     }
 
@@ -204,16 +216,51 @@ export default class extends Controller {
         if (files.length === 0) {
             return;
         }
+        this.showUploadErrors([]);
+        const { maxBytes, maxMb, remaining } = this.uploadTarget.dataset;
         const token = this.uploadTarget.querySelector('input[name="_token"]').value;
-        for (const file of files) {
-            await this.uploadOne(file, token);
+        const errors = [];
+        let accepted = 0;
+        for (const [index, file] of files.entries()) {
+            // Contrôles faits avant l'envoi : rien ne part pour un fichier que le serveur refuserait.
+            if (index >= Number(remaining)) {
+                errors.push(`« ${file.name} » : ${remaining} fichier(s) de plus au maximum.`);
+            } else if (file.size > Number(maxBytes)) {
+                errors.push(`« ${file.name} » : fichier trop lourd (${maxMb} Mo maximum).`);
+            } else {
+                const result = await this.uploadOne(file, token);
+                accepted += result.accepted;
+                errors.push(...result.errors);
+            }
         }
+        if (accepted === 0) {
+            this.filesTarget.querySelectorAll('.tm-request-file--uploading').forEach((tile) => tile.remove());
+            this.showUploadErrors(errors);
+
+            return;
+        }
+        window.sessionStorage.setItem(UPLOAD_ERRORS_KEY, JSON.stringify(errors));
         window.location.reload();
     }
 
+    showUploadErrors(errors) {
+        if (!this.hasUploadErrorsTarget) {
+            return;
+        }
+        const list = this.uploadErrorsTarget.querySelector('ul');
+        list.replaceChildren(...errors.map((message) => {
+            const item = document.createElement('li');
+            item.textContent = message;
+
+            return item;
+        }));
+        this.uploadErrorsTarget.hidden = errors.length === 0;
+    }
+
+    /* Envoie un fichier ; résout toujours avec { accepted, errors } (y compris en cas d'échec réseau ou serveur). */
     uploadOne(file, token) {
         const tile = document.createElement('li');
-        tile.className = 'tm-request-file';
+        tile.className = 'tm-request-file tm-request-file--uploading';
         const preview = document.createElement('div');
         preview.className = 'tm-request-file__preview';
         const bar = document.createElement('progress');
@@ -240,9 +287,34 @@ export default class extends Controller {
                     label.textContent = `${pct} % · ${file.name}`;
                 }
             });
-            xhr.addEventListener('loadend', () => resolve());
+            xhr.addEventListener('loadend', () => {
+                let body = null;
+                try {
+                    body = JSON.parse(xhr.responseText);
+                } catch {
+                    body = null;
+                }
+                const accepted = Number(body?.accepted ?? 0);
+                const errors = Array.isArray(body?.errors) ? body.errors : [];
+                if (accepted === 0 && errors.length === 0) {
+                    const reason = xhr.status === 0 ? 'connexion interrompue, réessayez' : (UPLOAD_STATUS_MESSAGES[xhr.status] ?? 'envoi impossible pour le moment, réessayez');
+                    errors.push(`« ${file.name} » : ${reason}.`);
+                }
+                resolve({ accepted, errors });
+            });
             xhr.send(data);
         });
+    }
+
+    /* Étape 4 : date au format français jj/mm/aaaa, barres obliques ajoutées pendant la saisie. */
+    maskDate(event) {
+        const input = event.target;
+        if (event.inputType && event.inputType.startsWith('delete')) {
+            return;
+        }
+        const digits = input.value.replace(/\D/g, '').slice(0, 8);
+        const parts = [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4)].filter((part) => part !== '');
+        input.value = parts.join('/') + ((digits.length === 2 || digits.length === 4) ? '/' : '');
     }
 
     /* Étape 4 (Figma 5:110) : « Ville ou code postal » (référentiel des communes), qui restreint ensuite l'adresse. */

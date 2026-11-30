@@ -31,6 +31,15 @@ final class LegalPagesTest extends WebTestCase
         $this->client->disableReboot();
     }
 
+    public function testCookiePageShowsTheRegistryBeforeAnyPolicyIsPublished(): void
+    {
+        $crawler = $this->client->request('GET', '/cookies');
+        self::assertResponseIsSuccessful('lien du pied de page : jamais de page introuvable');
+        self::assertSelectorTextContains('h1', 'Politique de cookies');
+        self::assertStringContainsString('tm_sess', $crawler->filter('.tm-legal__table')->text());
+        self::assertCount(1, $crawler->filter('.tm-legal__content button[data-cookie-consent-open]'));
+    }
+
     public function testPagesTocVersionsAndCookieRegistry(): void
     {
         $this->publish('privacy', false);
