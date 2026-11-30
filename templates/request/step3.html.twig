@@ -7,52 +7,39 @@
 
 {% block step_content %}
     {% set remaining = max_files - draft.attachments|length %}
-    {% if remaining > 0 %}
-        <form method="post" action="{{ path('request_upload') }}" enctype="multipart/form-data" class="tm-dropzone" data-turbo="false"
-            data-request-tunnel-target="upload" data-action="dragover->request-tunnel#dragOver dragleave->request-tunnel#dragLeave drop->request-tunnel#drop"
-            data-max-bytes="{{ max_mb * 1024 * 1024 }}" data-max-mb="{{ max_mb }}" data-remaining="{{ remaining }}">
-            <input type="hidden" name="_token" value="{{ csrf_token(csrf_id) }}">
-            <twig:Icon name="upload" class="tm-dropzone__icon" />
-            <p class="tm-dropzone__title">Glissez vos photos ici</p>
-            <p class="tm-dropzone__or">ou</p>
-            <div class="tm-dropzone__buttons">
-                <label class="tm-button tm-button--secondary tm-dropzone__pick">
-                    Ajouter des photos
-                    <input class="tm-visually-hidden" type="file" name="files[]" multiple accept="image/jpeg,image/png,image/webp,application/pdf" data-action="change->request-tunnel#filesChosen">
-                </label>
-                <label class="tm-button tm-button--tertiary tm-dropzone__pick">
-                    Prendre une photo
-                    <input class="tm-visually-hidden" type="file" name="files[]" accept="image/jpeg,image/png,image/webp" capture="environment" data-action="change->request-tunnel#filesChosen">
-                </label>
-            </div>
-            <p class="tm-caption">{{ max_files }} fichiers max · {{ max_mb }} Mo par fichier · JPG, PNG, WEBP, PDF · données GPS supprimées</p>
-            <twig:Button type="submit" icon="upload" data-request-tunnel-target="uploadSubmit">Envoyer les fichiers</twig:Button>
-        </form>
-    {% else %}
-        <p class="tm-form-note">Vous avez atteint le maximum de {{ max_files }} fichiers : retirez-en un pour en ajouter un autre.</p>
-    {% endif %}
+    {#- Toujours présente (masquée au maximum) : un retrait sans rechargement la réaffiche. -#}
+    <form method="post" action="{{ path('request_upload') }}" enctype="multipart/form-data" class="tm-dropzone" data-turbo="false"
+        data-request-tunnel-target="upload" data-action="dragover->request-tunnel#dragOver dragleave->request-tunnel#dragLeave drop->request-tunnel#drop"
+        data-max-bytes="{{ max_mb * 1024 * 1024 }}" data-max-mb="{{ max_mb }}" data-max-files="{{ max_files }}"
+        data-status-url="{{ path('request_upload_status') }}"{{ remaining <= 0 ? ' hidden' }}>
+        <input type="hidden" name="_token" value="{{ csrf_token(csrf_id) }}">
+        <twig:Icon name="upload" class="tm-dropzone__icon" />
+        <p class="tm-dropzone__title">Glissez vos photos ici</p>
+        <p class="tm-dropzone__or">ou</p>
+        <div class="tm-dropzone__buttons">
+            <label class="tm-button tm-button--secondary tm-dropzone__pick">
+                Ajouter des photos
+                <input class="tm-visually-hidden" type="file" name="files[]" multiple accept="image/jpeg,image/png,image/webp,application/pdf" data-action="change->request-tunnel#filesChosen">
+            </label>
+            <label class="tm-button tm-button--tertiary tm-dropzone__pick">
+                Prendre une photo
+                <input class="tm-visually-hidden" type="file" name="files[]" accept="image/jpeg,image/png,image/webp" capture="environment" data-action="change->request-tunnel#filesChosen">
+            </label>
+        </div>
+        <p class="tm-caption">{{ max_files }} fichiers max · {{ max_mb }} Mo par fichier · JPG, PNG, WEBP, PDF · données GPS supprimées</p>
+        <twig:Button type="submit" icon="upload" data-request-tunnel-target="uploadSubmit">Envoyer les fichiers</twig:Button>
+    </form>
+    <p class="tm-form-note" data-request-tunnel-target="uploadFull"{{ remaining > 0 ? ' hidden' }}>Vous avez atteint le maximum de {{ max_files }} fichiers : retirez-en un pour en ajouter un autre.</p>
+    {#- « Remplacer » : choix d'un seul fichier, envoyé à la place de celui de la vignette. -#}
+    <input type="file" class="tm-visually-hidden" accept="image/jpeg,image/png,image/webp,application/pdf" tabindex="-1" aria-hidden="true" data-request-tunnel-target="replaceInput" data-action="change->request-tunnel#replaceChosen">
 
-    {#- Refus d'envoi (taille, type, nombre, connexion) : listés ici, y compris après le rechargement qui suit l'envoi. -#}
+    {#- Refus d'envoi (taille, type, nombre, connexion, limite horaire) : un message par fichier. -#}
     <div class="tm-form-alert" role="alert" hidden data-request-tunnel-target="uploadErrors"><twig:Icon name="alert" size="sm" class="tm-icon--inherit" /><ul></ul></div>
 
     <ul class="tm-request-files" aria-label="Fichiers ajoutés" data-request-tunnel-target="files">
-        {% for file in draft.attachments %}
-            <li class="tm-request-file">
-                <div class="tm-request-file__preview">
-                    {% if file.status == 'available' and file.image %}<img src="{{ path('request_upload_view', {id: file.fileId}) }}" alt="Photo ajoutée : {{ file.name }}" loading="lazy">
-                    {% else %}<twig:Icon name="{{ file.image ? 'camera' : 'file' }}" />{% endif %}
-                </div>
-                <form method="post" action="{{ path('request_upload_delete', {id: file.fileId}) }}" data-turbo="false">
-                    <input type="hidden" name="_token" value="{{ csrf_token(csrf_id) }}">
-                    {% if file.status == 'available' %}<span class="tm-request-file__state"><twig:Icon name="check" size="xs" class="tm-icon--inherit" />Ajoutée</span>
-                    {% elseif file.status == 'quarantined' %}<span class="tm-request-file__state tm-request-file__state--pending">Analyse en cours</span>
-                    {% else %}<span class="tm-request-file__state tm-request-file__state--refused">Refusée</span>{% endif %}
-                    <button type="submit" class="tm-request-file__remove" aria-label="Retirer {{ file.name }}"><twig:Icon name="x" size="xs" class="tm-icon--inherit" /></button>
-                </form>
-                <span class="tm-request-file__name" title="{{ file.name }}">{{ file.name }}</span>
-            </li>
-        {% endfor %}
+        {% for file in draft.attachments %}{{ include('request/_file_tile.html.twig') }}{% endfor %}
     </ul>
+    <template data-request-tunnel-target="tileTemplate">{{ include('request/_file_tile.html.twig', {file: null}) }}</template>
 
     <p class="tm-caption">Astuce : prenez une vue d’ensemble et un gros plan. Les données de localisation (EXIF/GPS) sont supprimées automatiquement.</p>
 

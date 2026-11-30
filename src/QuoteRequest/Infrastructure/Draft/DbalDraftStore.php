@@ -73,6 +73,14 @@ final readonly class DbalDraftStore implements DraftStore
         );
     }
 
+    public function replace(string $draftId, string $oldFileId, string $fileId, string $name, \DateTimeImmutable $now): bool
+    {
+        return 1 === $this->connection->executeStatement(
+            'UPDATE request.draft_attachment SET file_id = :file, original_name = :name, created_at = :now WHERE draft_id = :draft AND file_id = :old',
+            ['draft' => $draftId, 'old' => $oldFileId, 'file' => $fileId, 'name' => mb_substr($name, 0, 120), 'now' => $now->format(\DATE_ATOM)],
+        );
+    }
+
     public function detach(string $draftId, string $fileId): bool
     {
         if (1 !== preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $fileId)) {

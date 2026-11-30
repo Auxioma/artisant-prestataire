@@ -13,6 +13,9 @@ interface DraftStore
 
     public function attach(string $draftId, string $fileId, string $name, \DateTimeImmutable $now): void;
 
+    /** Remplace un fichier par un autre à la même place ; false si l'ancien n'appartient pas au brouillon. */
+    public function replace(string $draftId, string $oldFileId, string $fileId, string $name, \DateTimeImmutable $now): bool;
+
     /** Retire la pièce si elle appartient au brouillon ; false sinon. */
     public function detach(string $draftId, string $fileId): bool;
 

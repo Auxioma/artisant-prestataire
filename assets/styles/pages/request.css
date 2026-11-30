@@ -57,7 +57,14 @@
     .tm-request-file__preview { display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--radius-card); background: var(--color-surface-section); color: var(--color-icon-ui); }
     .tm-request-file__preview img { width: 100%; height: 100%; object-fit: cover; }
     .tm-request-file__name { overflow: hidden; color: var(--color-text-muted); font: var(--type-caption); text-overflow: ellipsis; white-space: nowrap; }
-    .tm-request-file form { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+    .tm-request-file__preview:not([aria-disabled]):hover img { opacity: 0.9; }
+    .tm-request-file__preview:focus-visible { box-shadow: var(--focus-ring); outline: none; }
+    .tm-request-file__preview[aria-disabled] { cursor: default; }
+    .tm-request-file__icon { display: grid; place-items: center; }
+    .tm-request-file__actions { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); }
+    .tm-request-file__actions[hidden], .tm-dropzone[hidden] { display: none; }
+    .tm-request-file__actions form { display: contents; }
+    .tm-request-file.is-busy { opacity: 0.5; pointer-events: none; }
     /* Champs fichier visibles (sans JavaScript) seulement : ceux, masqués, des boutons « Ajouter » restent hors du flux. */
     .tm-request .tm-dropzone input[type='file']:not(.tm-visually-hidden) { width: 100%; min-width: 0; }
     /* Le champ fichier recouvre son bouton, invisible, même au focus ou au clic (sinon il réapparaît et décale les boutons). */
@@ -142,8 +149,10 @@
     .tm-request-file__state { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-success-text); font: var(--type-caption); }
     .tm-request-file__state--pending { color: var(--color-text-muted); }
     .tm-request-file__state--refused { color: var(--color-danger-text); }
-    .tm-request-file__remove { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-pill); background: none; color: var(--color-text-muted); cursor: pointer; }
-    .tm-request-file__remove:focus-visible { box-shadow: var(--focus-ring); }
+    .tm-request-file[data-status='available'] .tm-request-file__state::before { content: '✓'; }
+    .tm-request-file__action { display: inline-flex; align-items: center; gap: 2px; min-height: 24px; padding: 0; border: 0; background: none; color: var(--color-link); font: var(--type-caption); text-decoration: underline; cursor: pointer; }
+    .tm-request-file__action:hover { color: var(--color-heading); }
+    .tm-request-file__action:focus-visible { border-radius: var(--radius-sm); box-shadow: var(--focus-ring); outline: none; }
     .tm-dropzone__or { margin: 0; color: var(--color-text-muted); font: var(--type-caption); }
 
     /* Étape 6 : lignes compactes (Figma 5:219). */
