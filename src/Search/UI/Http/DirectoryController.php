@@ -23,7 +23,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
- * P06 — annuaire « Nos professionnels » : tous les artisans vérifiés par ordre alphabétique, filtres métier, département
+ * P06 — annuaire « Nos professionnels » : tous les artisans vérifiés par ordre alphabétique, filtres métiers (plusieurs à
+ * la fois pour un chantier qui en réunit plusieurs : `metiers[]`, ancien lien `metier` accepté), département
  * et initiale, pagination numérotée. Pages non filtrées indexables avec des URLs propres (`/nos-professionnels/page/2`) ;
  * pages filtrées en noindex,follow (les pages métier × ville indexables sont les pages P05). Page d’entrée (maquette
  * Koubourath « Nos professionnels » V2, sans filtre ni pagination) : recherche, engagements, catégories, professionnels
@@ -36,6 +37,8 @@ final class DirectoryController extends AbstractController
     /** Maquette « Nos professionnels » V2 : 11 catégories + « Autres services », 3 professionnels à la une. */
     private const int CATEGORY_CARDS = 11;
     private const int FEATURED = 3;
+    /** Métiers cochés à la fois (au-delà, la liste n'est plus une sélection). */
+    private const int JOBS_MAX = 10;
 
     public function __construct(private readonly QueryBus $queries, private readonly SettingsProvider $settings)
     {
@@ -64,15 +67,18 @@ final class DirectoryController extends AbstractController
         $departments = $this->queries->ask(new Departments());
         $departments = \is_array($departments) ? $departments : [];
 
-        $slug = $request->query->getString('metier');
-        $job = array_values(array_filter($jobs, static fn (JobIndexEntry $j): bool => $j->slug === $slug))[0] ?? null;
+        $selected = $this->selectedJobs($request, $jobs);
         $department = $request->query->getString('departement');
         $department = \array_key_exists($department, $departments) ? $department : null;
         $letter = mb_strtoupper($request->query->getString('lettre'));
         $letter = 1 === mb_strlen($letter) && str_contains(self::LETTERS, $letter) ? $letter : null;
-        $filters = array_filter(['metier' => $job?->slug, 'departement' => $department, 'lettre' => $letter], static fn (?string $v): bool => null !== $v);
+        $filters = array_filter([
+            'metiers' => [] === $selected ? null : array_map(static fn (JobIndexEntry $j): string => $j->slug, $selected),
+            'departement' => $department,
+            'lettre' => $letter,
+        ], static fn (array|string|null $v): bool => null !== $v);
 
-        $result = $this->queries->ask(new DirectoryArtisans(null === $job ? [] : [$job->id], $department, $letter, page: $page));
+        $result = $this->queries->ask(new DirectoryArtisans(array_map(static fn (JobIndexEntry $j): string => $j->id, $selected), $department, $letter, page: $page));
         \assert($result instanceof DirectoryResult);
         if ($page > $result->pages()) {
             throw new NotFoundHttpException('Page introuvable.');
@@ -93,7 +99,7 @@ final class DirectoryController extends AbstractController
             'featured' => array_values(array_filter(\is_array($featured) ? $featured : [], static fn (mixed $h): bool => $h instanceof ArtisanHit)),
             'result' => $result,
             'jobs' => $jobs,
-            'job' => $job,
+            'selected_jobs' => $selected,
             'department_options' => $this->departmentOptions($departments),
             'department' => $department,
             'letters' => str_split(self::LETTERS),
@@ -107,6 +113,23 @@ final class DirectoryController extends AbstractController
         }
 
         return $response;
+    }
+
+    /**
+     * Métiers cochés (`metiers[]`, ou `metier` des anciens liens), dans l'ordre de la liste, inconnus ignorés.
+     *
+     * @param list<JobIndexEntry> $jobs
+     *
+     * @return list<JobIndexEntry>
+     */
+    private function selectedJobs(Request $request, array $jobs): array
+    {
+        $query = $request->query->all();
+        $slugs = \is_array($query['metiers'] ?? null) ? $query['metiers'] : [];
+        $slugs[] = \is_string($query['metier'] ?? null) ? $query['metier'] : null;
+        $slugs = array_filter($slugs, \is_string(...));
+
+        return \array_slice(array_values(array_filter($jobs, static fn (JobIndexEntry $j): bool => \in_array($j->slug, $slugs, true))), 0, self::JOBS_MAX);
     }
 
     /**
