@@ -10,6 +10,7 @@ use App\Shared\Application\Storage\ScanQuarantinedFile;
 use App\Shared\Domain\Storage\FileQuarantined;
 use App\Shared\Infrastructure\Persistence\DbalValue;
 use App\Tests\Support\ArtisanDossier;
+use App\Tests\Support\Fake\SwitchableObjectStorage;
 use App\Tests\Support\StorageSamples;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -45,6 +46,7 @@ final class RequestTunnelTest extends WebTestCase
 
     protected function tearDown(): void
     {
+        SwitchableObjectStorage::$down = false;
         StorageSamples::cleanup();
         parent::tearDown();
     }
@@ -198,6 +200,27 @@ final class RequestTunnelTest extends WebTestCase
 
         /** @var array<string, mixed> $payload */
         return ['step' => DbalValue::int($row['step']), 'payload' => $payload];
+    }
+
+    public function testUnreachableStorageIsExplainedInsteadOfAnError500(): void
+    {
+        $this->client->request('GET', '/demande-de-devis/plombier');
+        $crawler = $this->client->followRedirect();
+        $this->client->request('POST', '/demande-de-devis/1', ['_token' => $this->token($crawler), 'action' => 'continue', 'job_id' => $this->jobId, 'project_type' => 'repair']);
+        $this->client->request('POST', '/demande-de-devis/2', ['_token' => $this->token($crawler), 'action' => 'continue', 'answers' => ['logement' => 'maison', 'probleme' => 'bouchon'], 'description' => 'Évier bouché dans la cuisine, l’eau ne s’écoule plus (fictif).']);
+        $crawler = $this->client->followRedirect();
+        SwitchableObjectStorage::$down = true;
+
+        $this->client->request('POST', '/demande-de-devis/fichiers', ['_token' => $this->token($crawler)], ['files' => [
+            new UploadedFile(StorageSamples::file(StorageSamples::png()), 'evier.png', 'image/png', null, true),
+            new UploadedFile(StorageSamples::file(StorageSamples::png()), 'robinet.png', 'image/png', null, true),
+        ]], ['HTTP_ACCEPT' => 'application/json']);
+
+        self::assertResponseStatusCodeSame(503);
+        $body = json_decode((string) $this->client->getResponse()->getContent(), true, 512, \JSON_THROW_ON_ERROR);
+        self::assertIsArray($body);
+        self::assertSame(['« evier.png » : l’envoi de fichiers est momentanément indisponible (notre équipe est prévenue). Vous pouvez continuer votre demande sans photo.'], $body['errors'], 'un seul message : les fichiers suivants ne sont pas tentés');
+        self::assertSame(0, DbalValue::int($this->connection->fetchOne('SELECT count(*) FROM request.draft_attachment')));
     }
 
     private function token(Crawler $crawler): string

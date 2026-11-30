@@ -349,6 +349,9 @@ when@test:
         test.storage.object_storage:
             alias: App\Shared\Application\Storage\Port\ObjectStorage
             public: true
+        App\Tests\Support\Fake\SwitchableObjectStorage:
+            decorates: App\Shared\Application\Storage\Port\ObjectStorage
+            arguments: ['@.inner']
         test.storage.quarantine:
             alias: quarantine.storage
             public: true
