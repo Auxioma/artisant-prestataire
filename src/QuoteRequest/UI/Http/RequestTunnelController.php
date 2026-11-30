@@ -367,17 +367,32 @@ final class RequestTunnelController extends AbstractController
     #[Route('/fichiers', name: 'request_upload', methods: ['POST'], priority: 10)]
     public function upload(Request $request, #[Autowire(service: 'limiter.request_upload')] RateLimiterFactory $limiter): Response
     {
+        $json = 'json' === $request->getPreferredFormat();
+        // Au-delà de post_max_size, PHP vide toute la requête (jeton compris) : on le dit, plutôt qu'un refus de jeton.
+        if (0 === $request->request->count() && 0 === $request->files->count() && (int) $request->headers->get('Content-Length') > 0) {
+            $message = \sprintf('Fichier trop lourd : %d Mo maximum.', $this->maxUploadMb());
+            if ($json) {
+                return new JsonResponse(['accepted' => 0, 'errors' => [$message]], Response::HTTP_REQUEST_ENTITY_TOO_LARGE);
+            }
+            $this->addFlash('error', $message);
+
+            return $this->toStep($request, RequestDraftEditor::STEP_PHOTOS);
+        }
         $this->assertCsrf($request);
         $owner = $this->owner($request);
         $draft = $this->draft($owner) ?? throw new AccessDeniedHttpException();
         $files = $request->files->all('files');
         $accepted = 0;
+        $errors = [];
         foreach ($files as $file) {
             if (!$file instanceof UploadedFile) {
                 continue;
             }
+            $name = mb_substr($file->getClientOriginalName(), 0, 60);
             if (!$file->isValid()) {
-                $this->addFlash('error', \sprintf('« %s » : envoi interrompu ou fichier trop lourd.', mb_substr($file->getClientOriginalName(), 0, 60)));
+                $errors[] = \UPLOAD_ERR_INI_SIZE === $file->getError() || \UPLOAD_ERR_FORM_SIZE === $file->getError()
+                    ? \sprintf('« %s » : fichier trop lourd (%d Mo maximum).', $name, $this->maxUploadMb())
+                    : \sprintf('« %s » : envoi interrompu, réessayez.', $name);
                 continue;
             }
             if (!$limiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
@@ -387,13 +402,16 @@ final class RequestTunnelController extends AbstractController
                 $this->commands->dispatch(new AddDraftAttachment($owner, $draft->id, $file->getPathname(), $file->getClientOriginalName()));
                 ++$accepted;
             } catch (DraftRejected $e) {
-                $this->addFlash('error', \sprintf('« %s » : %s', mb_substr($file->getClientOriginalName(), 0, 60), $e->getMessage()));
+                $errors[] = \sprintf('« %s » : %s', $name, $e->getMessage());
             }
         }
-        // Envoi fichier par fichier avec progression (Figma 99:2230) : réponse JSON, la page est ensuite rechargée ; les
-        // erreurs restent en messages flash pour y être affichées.
-        if ('json' === $request->getPreferredFormat()) {
-            return new JsonResponse(['accepted' => $accepted]);
+        // Envoi fichier par fichier avec progression (Figma 99:2230) : réponse JSON (erreurs affichées sur la vignette du
+        // fichier), la page est rechargée une fois tous les fichiers traités.
+        if ($json) {
+            return new JsonResponse(['accepted' => $accepted, 'errors' => $errors], [] === $errors ? Response::HTTP_OK : Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+        foreach ($errors as $error) {
+            $this->addFlash('error', $error);
         }
         if ($accepted > 0) {
             $this->addFlash('success', 1 === $accepted ? 'Fichier ajouté : il sera visible après son analyse de sécurité.' : \sprintf('%d fichiers ajoutés : ils seront visibles après leur analyse de sécurité.', $accepted));
@@ -482,7 +500,7 @@ final class RequestTunnelController extends AbstractController
                 'description_min' => RequestDetails::DESCRIPTION_MIN,
                 'description_max' => RequestDetails::DESCRIPTION_MAX,
             ],
-            RequestDraftEditor::STEP_PHOTOS => ['max_files' => $this->settings->int(SettingKey::RequestsMaxPhotos), 'max_mb' => $this->settings->int(SettingKey::RequestsMaxFileMb)],
+            RequestDraftEditor::STEP_PHOTOS => ['max_files' => $this->settings->int(SettingKey::RequestsMaxPhotos), 'max_mb' => $this->maxUploadMb()],
             RequestDraftEditor::STEP_PLACE => [
                 'timings' => Timing::cases(), 'slots' => PreferredSlot::cases(), 'occupants' => OccupantStatus::cases(),
                 'min_date' => new \DateTimeImmutable('today'), 'max_date' => new \DateTimeImmutable(\sprintf('today +%d months', RequestDraftEditor::DESIRED_DATE_MAX_MONTHS)),
@@ -576,6 +594,14 @@ final class RequestTunnelController extends AbstractController
         }
 
         return $rows;
+    }
+
+    /** Taille maximale réellement acceptée : paramètre RG-061, borné par les limites PHP du serveur (upload_max_filesize, post_max_size). */
+    private function maxUploadMb(): int
+    {
+        $server = intdiv((int) UploadedFile::getMaxFilesize(), 1024 * 1024);
+
+        return max(1, min($this->settings->int(SettingKey::RequestsMaxFileMb), $server > 0 ? $server : \PHP_INT_MAX));
     }
 
     private function phone(string $userId): ?string

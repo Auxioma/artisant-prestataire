@@ -9,7 +9,8 @@
     {% set remaining = max_files - draft.attachments|length %}
     {% if remaining > 0 %}
         <form method="post" action="{{ path('request_upload') }}" enctype="multipart/form-data" class="tm-dropzone" data-turbo="false"
-            data-request-tunnel-target="upload" data-action="dragover->request-tunnel#dragOver dragleave->request-tunnel#dragLeave drop->request-tunnel#drop">
+            data-request-tunnel-target="upload" data-action="dragover->request-tunnel#dragOver dragleave->request-tunnel#dragLeave drop->request-tunnel#drop"
+            data-max-bytes="{{ max_mb * 1024 * 1024 }}" data-max-mb="{{ max_mb }}" data-remaining="{{ remaining }}">
             <input type="hidden" name="_token" value="{{ csrf_token(csrf_id) }}">
             <twig:Icon name="upload" class="tm-dropzone__icon" />
             <p class="tm-dropzone__title">Glissez vos photos ici</p>
@@ -30,6 +31,9 @@
     {% else %}
         <p class="tm-form-note">Vous avez atteint le maximum de {{ max_files }} fichiers : retirez-en un pour en ajouter un autre.</p>
     {% endif %}
+
+    {#- Refus d'envoi (taille, type, nombre, connexion) : listés ici, y compris après le rechargement qui suit l'envoi. -#}
+    <div class="tm-form-alert" role="alert" hidden data-request-tunnel-target="uploadErrors"><twig:Icon name="alert" size="sm" class="tm-icon--inherit" /><ul></ul></div>
 
     <ul class="tm-request-files" aria-label="Fichiers ajoutés" data-request-tunnel-target="files">
         {% for file in draft.attachments %}

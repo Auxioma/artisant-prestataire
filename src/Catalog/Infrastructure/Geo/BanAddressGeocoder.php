@@ -25,6 +25,12 @@ final readonly class BanAddressGeocoder implements AddressGeocoder
     private const int MIN_LENGTH = 3;
     private const int MAX_LENGTH = 200; // limite de l'API
     private const int SUGGESTIONS_MAX = 10;
+    /**
+     * La BAN renvoie, pour Paris, Marseille et Lyon, le code de l'arrondissement municipal (75104, 13215, 69382) ; le
+     * référentiel des communes, les villes choisies et les zones d'intervention des artisans portent celui de la commune.
+     * Préfixe à 3 chiffres de l'arrondissement => [premier, dernier arrondissement, code INSEE de la commune].
+     */
+    private const array MUNICIPAL_ARRONDISSEMENTS = ['751' => [101, 120, '75056'], '132' => [201, 216, '13055'], '693' => [381, 389, '69123']];
 
     public function __construct(
         #[Target('geocoding.client')]
@@ -114,12 +120,21 @@ final readonly class BanAddressGeocoder implements AddressGeocoder
             self::text($properties['housenumber'] ?? null),
             self::text($properties['street'] ?? null),
             $postcode,
-            $citycode,
+            self::commune($citycode),
             $city,
             $point,
             is_numeric($properties['score'] ?? null) ? (float) $properties['score'] : 0.0,
             self::text($properties['type'] ?? null) ?? 'unknown',
         );
+    }
+
+    /** Code INSEE de la commune : celui d'un arrondissement municipal (Paris, Marseille, Lyon) est ramené à sa ville. */
+    private static function commune(string $citycode): string
+    {
+        [$first, $last, $commune] = self::MUNICIPAL_ARRONDISSEMENTS[substr($citycode, 0, 3)] ?? [0, -1, $citycode];
+        $number = (int) substr($citycode, 2);
+
+        return 1 === preg_match('/^\d{5}$/', $citycode) && $number >= $first && $number <= $last ? $commune : $citycode;
     }
 
     private static function text(mixed $value): ?string
