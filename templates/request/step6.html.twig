@@ -46,7 +46,7 @@
             <input type="hidden" name="broadcast" value="0">
             <twig:Checkbox id="broadcast" name="broadcast" value="1" label="Recevoir aussi d’autres devis (demande directe diffusée aux autres artisans éligibles)" :checked="draft.broadcastToOthers" />
         {% endif %}
-        <div class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}" data-action="request" data-size="flexible" data-language="fr" data-appearance="interaction-only"></div>
+        <div class="cf-turnstile" data-controller="captcha" data-sitekey="{{ turnstile_site_key }}" data-action="request" data-size="flexible" data-language="fr" data-appearance="interaction-only"></div>
         <p class="tm-caption">Protection anti-robot invisible activée · en envoyant, vous acceptez les <a href="{{ path('identity_legal_document', {slug: 'cgu'}) }}">CGU</a>.</p>
         <div class="tm-request__actions">
             <button type="submit" class="tm-button tm-button--soft" name="action" value="back" formnovalidate><span class="tm-button__label">← Étape précédente</span></button>

@@ -176,6 +176,26 @@ final class ArtisanProfile extends AggregateRoot
         $this->recordEvent(new ArtisanJobsChosen($this->id->value, $now));
     }
 
+    /**
+     * BO06 — métier proposé par l'artisan à l'inscription, puis validé (ou rattaché à un métier existant) par le
+     * back-office : ajouté à ses métiers tant que le dossier passe encore par le tunnel (avant vérification, donc avec
+     * le contrôle des justificatifs) et sous le plafond pro.max_jobs. Renvoie false si rien n'a changé.
+     */
+    public function addValidatedJob(JobId $jobId, int $maxJobs, \DateTimeImmutable $now): bool
+    {
+        if (ArtisanStatus::Incomplete !== $this->status && ArtisanStatus::PendingVerification !== $this->status) {
+            return false;
+        }
+        if (\count($this->jobs) >= $maxJobs || \in_array($jobId->value, array_column($this->jobs, 'job'), true)) {
+            return false;
+        }
+        $this->jobs[] = ['job' => $jobId->value, 'main' => [] === $this->jobs];
+        $this->updatedAt = $now;
+        $this->recordEvent(new ArtisanJobsChosen($this->id->value, $now));
+
+        return true;
+    }
+
     /** A03.4 — zone d'intervention ; modifiable à tout moment, effet immédiat pour les nouvelles demandes (RG-042). */
     public function defineServiceArea(ServiceArea $area, \DateTimeImmutable $now): void
     {

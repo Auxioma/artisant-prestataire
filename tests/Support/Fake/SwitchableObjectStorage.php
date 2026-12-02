@@ -7,7 +7,7 @@ namespace App\Tests\Support\Fake;
 use App\Shared\Application\Storage\Port\ObjectStorage;
 use App\Shared\Application\Storage\Port\StorageZone;
 
-/** Stockage de test : délègue au stockage en mémoire ; `$down` simule un stockage S3 injoignable. */
+/** Stockage de test : délègue au stockage en mémoire ; `$down` simule un stockage injoignable. */
 final class SwitchableObjectStorage implements ObjectStorage
 {
     public static bool $down = false;

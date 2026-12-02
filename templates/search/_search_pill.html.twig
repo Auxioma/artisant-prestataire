@@ -3,17 +3,18 @@
     métier), lieu (autocomplétion, géolocalisation, dernier lieu mémorisé), bouton « Rechercher » → P02.
     Paramètres : prefix (identifiants), job_label / job_example, place_label / place_example, button,
     place_first (lieu avant service), compact (une ligne : libellé lu par les lecteurs d'écran, exemple en placeholder),
-    job_icon (pictogramme du champ service).
+    job_icon (pictogramme du champ service), jobs (métiers déjà choisis : pastilles `metiers[]`, plusieurs possibles).
 -#}
 {% set place_first = place_first ?? false %}
 {% set compact = compact ?? false %}
 {% set label_class = compact ? 'tm-home-search__label tm-visually-hidden' : 'tm-home-search__label' %}
 {% set job_field %}
-    <div class="tm-home-search__field tm-home-search__field--job" data-controller="autocomplete" data-autocomplete-url-value="{{ path('search_autocomplete') }}" data-autocomplete-scope-value="metier">
+    <div class="tm-home-search__field tm-home-search__field--job" data-controller="autocomplete job-chips" data-action="autocomplete:selected->job-chips#pick" data-autocomplete-url-value="{{ path('search_autocomplete') }}" data-autocomplete-scope-value="metier">
         <twig:Icon name="{{ job_icon ?? 'wrench' }}" class="tm-home-search__icon" />
         <label class="{{ label_class }}" for="{{ prefix }}_job">{{ job_label }}</label>
-        <input class="tm-home-search__input" id="{{ prefix }}_job" type="text" placeholder="{{ job_example ?? '' }}" autocomplete="off" maxlength="100" data-autocomplete-target="input" data-action="input->autocomplete#suggest">
-        <input type="hidden" name="metier" data-autocomplete-target="value">
+        <input class="tm-home-search__input" id="{{ prefix }}_job" type="text" placeholder="{{ job_example ?? '' }}" autocomplete="off" maxlength="100" data-autocomplete-target="input" data-job-chips-target="input" data-action="input->autocomplete#suggest">
+        <input type="hidden" name="metier" data-autocomplete-target="value" data-job-chips-target="value">
+        {% include 'search/_job_chips.html.twig' with {jobs: jobs ?? []} only %}
         {% if not compact %}<twig:Icon name="chevD" size="sm" class="tm-home-search__chevron" />{% endif %}
         <ul class="tm-area__suggestions" role="listbox" aria-label="Métiers proposés" hidden data-autocomplete-target="list"></ul>
     </div>

@@ -182,4 +182,14 @@
     .tm-check--locked { cursor: default; }
     .tm-check--locked:has(.tm-check__input:disabled) { opacity: 1; }
     .tm-check--locked .tm-check__input:checked { border-color: var(--tm-muted); background: var(--tm-muted); }
+    /* Un seul anneau de focus : celui du cadre visible (…:focus-within), comme sur les champs d'authentification. La
+       saisie elle-même et les cadres imbriqués (champ « libellé dans le cadre ») n'en portent pas : sinon double
+       contour autour du texte. Le clic n'importe où dans le cadre place le curseur (assets/field_focus.js). */
+    :is(.tm-field__control, .tm-select, .tm-field--inset, .tm-home-search__field, .tm-search__field, .tm-error-page__search,
+        .tm-footer__email, .tm-offers__place, .tm-pro-search, .tm-pro-filter, .tm-filter-bar__select, .tm-crequests__select,
+        .tm-account__km, .tm-qedit__box) :is(input:not([type='checkbox'], [type='radio']), select, textarea):focus-visible {
+        outline: none;
+        box-shadow: none;
+    }
+    .tm-field--inset :is(.tm-field__control, .tm-select):focus-within { border-color: transparent; box-shadow: none; }
 }

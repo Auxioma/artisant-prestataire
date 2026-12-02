@@ -8,5 +8,3 @@ services:
     ports: ['127.0.0.1:${TM_MEILI_PORT:-7700}:7700']
   mailer:
     ports: ['127.0.0.1:${TM_MAILPIT_PORT:-8025}:8025']
-  s3:
-    ports: ['127.0.0.1:${TM_S3_PORT:-8333}:8333']

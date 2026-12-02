@@ -1,0 +1,14 @@
+<p>Bonjour {{ prenom }},</p>
+{% if retenu %}
+<p>Le métier que vous avez proposé, <strong>{{ metier_propose }}</strong>, est désormais disponible sur TrouveMoi{% if metier != metier_propose %} sous le nom <strong>{{ metier }}</strong>{% endif %}.</p>
+{% if ajoute %}
+<p>Il a été <strong>ajouté à vos métiers</strong> : vous recevrez les demandes correspondantes dès la validation de votre dossier.</p>
+{% else %}
+<p>Vous avez déjà atteint le nombre maximal de métiers, ou votre dossier est déjà validé : contactez-nous pour l’ajouter à votre profil.</p>
+{% endif %}
+{% else %}
+<p>Le métier que vous avez proposé, <strong>{{ metier_propose }}</strong>, n’a pas été retenu.</p>
+<p><strong>Motif :</strong> {{ motif }}</p>
+<p>Vos autres métiers ne changent pas.</p>
+{% endif %}
+{{ bouton(lien, 'Voir mon dossier') }}

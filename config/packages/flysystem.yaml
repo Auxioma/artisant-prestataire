@@ -1,36 +1,18 @@
 # ADR-0008 : deux espaces privés distincts. Rien n'est jamais servi depuis la quarantaine ni depuis public/.
+# Stockage sur le disque du serveur, hors de la racine web (public/) : fichiers 0600 et dossiers 0700, lisibles par le
+# seul utilisateur du site (PHP et workers). STORAGE_DIR (facultatif) déplace l'ensemble, par exemple vers le dossier
+# « private » de l'abonnement Plesk ; par défaut var/storage, que le déploiement ne touche jamais.
+parameters:
+    app.storage_dir_default: '%kernel.project_dir%/var/storage'
+    app.storage_dir: '%env(default:app.storage_dir_default:STORAGE_DIR)%'
+
 flysystem:
     storages:
         quarantine.storage:
-            asyncaws: { client: 'app.s3_client', bucket: '%env(S3_BUCKET_QUARANTINE)%' }
+            local: { directory: '%app.storage_dir%/quarantine', lock: 2, lazy_root_creation: true }
             visibility: private
             directory_visibility: private
         documents.storage:
-            asyncaws: { client: 'app.s3_client', bucket: '%env(S3_BUCKET_DOCUMENTS)%' }
+            local: { directory: '%app.storage_dir%/documents', lock: 2, lazy_root_creation: true }
             visibility: private
             directory_visibility: private
-
-services:
-    app.s3_client:
-        class: AsyncAws\S3\S3Client
-        arguments:
-            - endpoint: '%env(S3_ENDPOINT)%'
-              region: '%env(S3_REGION)%'
-              accessKeyId: '%env(S3_ACCESS_KEY)%'
-              accessKeySecret: '%env(S3_SECRET_KEY)%'
-              pathStyleEndpoint: true
-              sendChunkedBody: false
-            - null
-            - '@app.s3_http_client'
-
-    # Délais bornés (cadrage §5.3) : sans eux, un stockage injoignable bloque l'envoi d'une photo jusqu'à la limite
-    # d'exécution PHP (30 s), puis erreur 500. Ici : 5 s sans réponse, 20 s au total, une seule reprise.
-    app.s3_http_client:
-        class: Symfony\Component\HttpClient\RetryableHttpClient
-        arguments:
-            - !service
-                class: Symfony\Contracts\HttpClient\HttpClientInterface
-                factory: ['Symfony\Component\HttpClient\HttpClient', 'create']
-                arguments: [{ timeout: 5, max_duration: 20 }]
-            - !service { class: AsyncAws\Core\HttpClient\AwsRetryStrategy }
-            - 1

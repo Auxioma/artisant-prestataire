@@ -52,6 +52,25 @@
         cursor: progress;
     }
 
+    /* Envoi en cours (assets/submit_feedback.js) : tout bouton d'envoi, y compris les boutons-liens et ceux sans
+       spinner dans le gabarit. */
+    button[aria-busy='true'] { cursor: progress; }
+    button[aria-busy='true']:not(:has(.tm-button__spinner))::after {
+        content: '';
+        display: inline-block;
+        width: 0.9em;
+        height: 0.9em;
+        margin-inline-start: 0.5em;
+        vertical-align: -0.1em;
+        border: 2px solid currentColor;
+        border-right-color: transparent;
+        border-radius: 50%;
+        animation: tm-spin 0.9s linear infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        button[aria-busy='true']::after { animation-duration: 2.5s; }
+    }
+
     .tm-button__spinner {
         animation: tm-spin 0.9s linear infinite;
     }

@@ -189,6 +189,9 @@
     .tm-request__propose-text { margin: var(--space-3) 0; color: var(--color-text-muted); font: var(--type-body-sm); }
     .tm-request__propose-grid { display: grid; gap: var(--space-3); }
     .tm-request__propose .tm-field__hint { color: var(--color-text-muted); font-weight: 400; }
+    /* Inscription pro (A03.3) : métiers déjà proposés par l'artisan et leur état. */
+    .tm-request__propose-status { display: grid; gap: var(--space-1); }
+    .tm-request__propose-status ul { margin: 0; padding-left: var(--space-5); }
 
     @media (min-width: 768px) {
         .tm-request__propose-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

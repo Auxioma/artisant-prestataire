@@ -98,8 +98,22 @@ final class EmailVerificationController extends AbstractController
                 previousToken: '' === $token ? null : $token,
             ));
         }
-        $this->addFlash('info', 'Si votre adresse doit encore être confirmée, un nouveau lien vient de vous être envoyé.');
+        $this->addFlash('success', ['title' => 'E-mail envoyé', 'message' => 'Si votre adresse doit encore être confirmée, un nouveau lien vient de vous être envoyé. Pensez à vérifier vos courriers indésirables.']);
 
+        // Redirection (303) : Turbo n'affiche rien d'une réponse de formulaire qui n'est pas une redirection. Le bandeau
+        // des espaces revient sur la page courante (`_back`, chemin local seulement), les autres formulaires sur l'état
+        // « Vérifiez votre boîte mail ».
+        $back = $request->request->getString('_back');
+        if (1 === preg_match('#^/(?![/\\\\])[^\s]*$#', $back)) {
+            return $this->redirect($back, Response::HTTP_SEE_OTHER);
+        }
+
+        return $this->redirectToRoute('identity_verification_resent', status: Response::HTTP_SEE_OTHER);
+    }
+
+    #[Route('/verification-email/envoye', name: 'identity_verification_resent', methods: ['GET'], priority: 10)]
+    public function resent(): Response
+    {
         return $this->render('auth/email_verification.html.twig', ['state' => 'resent', 'token' => null, 'csrf_id' => self::CSRF_ID]);
     }
 }

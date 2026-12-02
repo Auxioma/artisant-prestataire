@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\ArtisanProfile;
 
+use App\ArtisanProfile\Application\EventHandler\ApplyJobProposalDecision;
 use App\Catalog\Application\Command\CreateCategory;
 use App\Catalog\Application\Command\CreateJob;
+use App\Catalog\Application\Proposal\DecideJobProposal;
+use App\Catalog\Domain\Event\JobProposalDecided;
 use App\Identity\Application\Legal\PublishLegalDocument;
 use App\Shared\Application\Bus\CommandBus;
 use App\Shared\Infrastructure\Persistence\DbalValue;
 use App\Tests\Support\Fake\AcceptingHumanVerification;
 use App\Tests\Support\Fake\FakeCompanyRegistry;
 use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
@@ -157,6 +161,56 @@ final class ArtisanSignupTest extends WebTestCase
 
         $this->client->request('POST', '/inscription/pro/metiers', ['_token' => $token, 'jobs' => ['0190f5e4-0000-7000-8000-00000000dead'], 'main' => '0190f5e4-0000-7000-8000-00000000dead']);
         self::assertSelectorTextContains('.tm-form-alert', 'n’est plus proposé');
+    }
+
+    public function testUnlistedTradeIsProposedThenJoinsTheArtisanJobsOnceValidated(): void
+    {
+        $this->createAccount();
+        $this->company(['siret' => FakeCompanyRegistry::ACTIVE, 'vat_number' => 'FR68900000001', 'action' => 'continue']);
+        $crawler = $this->client->request('GET', '/inscription/pro/metiers');
+        self::assertSelectorTextContains('.tm-request__propose summary', 'Mon métier n’est pas dans la liste');
+        $token = (string) $crawler->filter('input[name="_token"]')->attr('value');
+        $ids = $crawler->filter('input[name="jobs[]"]')->each(static fn ($n): string => (string) $n->attr('value'));
+
+        // Catégorie manquante : rien n'est proposé, la saisie est conservée.
+        $this->client->request('POST', '/inscription/pro/metiers', ['_token' => $token, 'jobs' => [$ids[0]], 'proposal_job' => 'Pisciniste']);
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorTextContains('.tm-form-alert', 'Choisissez la catégorie la plus proche');
+        self::assertSame('Pisciniste', $this->client->getCrawler()->filter('#proposal_job')->attr('value'));
+        self::assertSame('0', $this->rows('SELECT count(*) FROM catalog.job_proposal'));
+
+        // Proposition seule : transmise, mais un métier de la liste reste nécessaire pour continuer.
+        $this->client->request('POST', '/inscription/pro/metiers', ['_token' => $token, 'proposal_job' => 'Pisciniste', 'proposal_category' => 'autre', 'proposal_category_name' => 'Piscine et spa']);
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorTextContains('.tm-form-alert', 'Votre proposition « Pisciniste » est bien transmise');
+        self::assertSelectorTextContains('.tm-request__propose-status', '« Pisciniste » — en attente de validation');
+        self::assertSame('', $this->client->getCrawler()->filter('#proposal_job')->attr('value'), 'pas de double proposition au renvoi');
+        self::assertSame('1', $this->rows("SELECT count(*) FROM catalog.job_proposal p JOIN identity.user_account u ON u.id = p.user_id WHERE u.email = '".self::EMAIL."' AND p.status = 'pending'"));
+        self::assertSame('false', $this->rows("SELECT j.active::text FROM catalog.job j WHERE j.slug = 'pisciniste'"), 'invisible jusqu’à la validation');
+
+        // Un nom déjà au référentiel est repris directement dans les métiers.
+        $this->client->request('POST', '/inscription/pro/metiers', ['_token' => $token, 'jobs' => [$ids[0]], 'main' => $ids[0], 'proposal_job' => 'chauffe-eau', 'proposal_category' => 'plomberie']);
+        self::assertResponseRedirects('/inscription/pro/zone', 303);
+        self::assertSame('2', $this->rows('SELECT count(*) FROM artisan.artisan_job'));
+
+        // Validation par le back-office : le métier rejoint les métiers de l'artisan, qui est prévenu (E-92).
+        $proposalId = DbalValue::string(self::getContainer()->get(Connection::class)->fetchOne("SELECT id FROM catalog.job_proposal WHERE status = 'pending'"));
+        $commands = self::getContainer()->get(CommandBus::class);
+        \assert($commands instanceof CommandBus);
+        $commands->dispatch(new DecideJobProposal($proposalId, '0190f5e4-0000-7000-8000-0000000b6001', DecideJobProposal::APPROVE));
+        $jobId = $this->rows("SELECT id::text FROM catalog.job WHERE slug = 'pisciniste'");
+        $handler = self::getContainer()->get(ApplyJobProposalDecision::class);
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        \assert($handler instanceof ApplyJobProposalDecision && $em instanceof EntityManagerInterface);
+        $em->wrapInTransaction(static fn () => $handler(new JobProposalDecided($jobId, 'Pisciniste', $jobId, 'Pisciniste', null, new \DateTimeImmutable())));
+
+        self::assertSame('3', $this->rows('SELECT count(*) FROM artisan.artisan_job'));
+        self::assertSame('1', $this->rows("SELECT count(*) FROM artisan.artisan_job WHERE job_id = '".$jobId."'"));
+        self::assertEmailCount(1);
+        $email = self::getMailerMessage(0);
+        \assert(null !== $email);
+        self::assertEmailHeaderSame($email, 'To', self::EMAIL);
+        self::assertEmailTextBodyContains($email, 'Il a été ajouté à vos métiers');
     }
 
     public function testAccountRulesAndAccess(): void

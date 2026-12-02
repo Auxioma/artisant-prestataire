@@ -12,8 +12,8 @@ use Symfony\Component\HttpClient\NoPrivateNetworkHttpClient;
 
 /**
  * Anti-SSRF (cadrage §5.3, ASVS 5.2.6) : chaque client vers un service tiers refuse toute résolution vers un réseau
- * privé, local ou réservé — y compris après redirection ou rebond DNS. Les services internes (Meilisearch, ClamAV,
- * S3 de développement) n'en font pas partie et n'utilisent jamais ces clients.
+ * privé, local ou réservé — y compris après redirection ou rebond DNS. Les services internes (Meilisearch, ClamAV)
+ * n’en font pas partie et n’utilisent jamais ces clients.
  */
 final class ExternalHttpClientsPass implements CompilerPassInterface
 {

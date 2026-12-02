@@ -10,6 +10,7 @@
             <p class="tm-verify-banner__text">Confirmez votre email pour déposer une demande et accéder à la messagerie.</p>
             <form method="post" action="{{ path('identity_resend_verification') }}">
                 <input type="hidden" name="_token" value="{{ csrf_token('email_verification_resend') }}">
+                <input type="hidden" name="_back" value="{{ app.request.requestUri }}">
                 <button type="submit" class="tm-link-button">Renvoyer l’email</button>
             </form>
         </div>

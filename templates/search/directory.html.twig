@@ -97,32 +97,32 @@
                 {#- Plusieurs métiers à la fois (gros chantier : plomberie, carrelage, menuiserie…) : cases groupées par catégorie,
                     recherche dans la liste, « Afficher » ; sans JavaScript, la liste s'ouvre et le bouton envoie le formulaire. -#}
                 {% set selected_slugs = selected_jobs|map(j => j.slug) %}
-                <details class="tm-jobs-picker" data-controller="job-picker" data-action="toggle->job-picker#toggled">
+                <details class="tm-jobs-picker" data-controller="directory-jobs" data-action="toggle->directory-jobs#toggled">
                     <summary class="tm-select tm-jobs-picker__button">
                         <span class="tm-visually-hidden">Métiers : </span>
-                        <span class="tm-jobs-picker__value" data-job-picker-target="summary">
+                        <span class="tm-jobs-picker__value" data-directory-jobs-target="summary">
                             {%- if selected_jobs is empty %}Tous les métiers{% elseif selected_jobs|length == 1 %}{{ selected_jobs[0].name }}{% else %}{{ selected_jobs|length }} métiers{% endif -%}
                         </span>
                         <twig:Icon name="chevD" size="xs" class="tm-select__chevron" />
                     </summary>
                     <div class="tm-jobs-picker__panel">
                         <label class="tm-visually-hidden" for="metiers_filtre">Rechercher un métier</label>
-                        <input class="tm-field__input tm-jobs-picker__search" id="metiers_filtre" type="search" placeholder="Rechercher un métier" autocomplete="off" data-action="input->job-picker#filter" hidden data-job-picker-target="search">
+                        <input class="tm-field__input tm-jobs-picker__search" id="metiers_filtre" type="search" placeholder="Rechercher un métier" autocomplete="off" data-action="input->directory-jobs#filter" hidden data-directory-jobs-target="search">
                         <div class="tm-jobs-picker__list">
                             {% for category, entries in jobs|reduce((carry, j) => carry|merge({(j.categoryName): (carry[j.categoryName] ?? [])|merge([j])}), {}) %}
-                                <fieldset class="tm-jobs-picker__group" data-job-picker-target="group">
+                                <fieldset class="tm-jobs-picker__group" data-directory-jobs-target="group">
                                     <legend>{{ category }}</legend>
                                     {% for j in entries %}
-                                        <label class="tm-check" data-job-picker-target="option" data-terms="{{ (j.name ~ ' ' ~ j.synonyms|join(' ') ~ ' ' ~ category)|lower }}">
-                                            <input class="tm-check__input" type="checkbox" name="metiers[]" value="{{ j.slug }}"{{ j.slug in selected_slugs ? ' checked' }} data-action="change->job-picker#count"><span>{{ j.name }}</span>
+                                        <label class="tm-check" data-directory-jobs-target="option" data-terms="{{ (j.name ~ ' ' ~ j.synonyms|join(' ') ~ ' ' ~ category)|lower }}">
+                                            <input class="tm-check__input" type="checkbox" name="metiers[]" value="{{ j.slug }}"{{ j.slug in selected_slugs ? ' checked' }} data-action="change->directory-jobs#count"><span>{{ j.name }}</span>
                                         </label>
                                     {% endfor %}
                                 </fieldset>
                             {% endfor %}
-                            <p class="tm-caption" data-job-picker-target="empty" hidden>Aucun métier ne correspond.</p>
+                            <p class="tm-caption" data-directory-jobs-target="empty" hidden>Aucun métier ne correspond.</p>
                         </div>
                         <div class="tm-jobs-picker__actions">
-                            <button type="button" class="tm-link-button" data-action="job-picker#clear" hidden data-job-picker-target="clear">Tout décocher</button>
+                            <button type="button" class="tm-link-button" data-action="directory-jobs#clear" hidden data-directory-jobs-target="clear">Tout décocher</button>
                             <twig:Button type="submit">Afficher les professionnels</twig:Button>
                         </div>
                     </div>

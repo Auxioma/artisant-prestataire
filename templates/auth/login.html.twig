@@ -66,7 +66,7 @@
                 {% if target_path %}<input type="hidden" name="_target_path" value="{{ target_path }}">{% endif %}
                 {% if captcha %}
                     <p class="tm-body-sm">Plusieurs tentatives ont échoué : merci de confirmer que vous n’êtes pas un robot.</p>
-                    <div class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}" data-action="login" data-size="flexible" data-language="fr"></div>
+                    <div class="cf-turnstile" data-controller="captcha" data-sitekey="{{ turnstile_site_key }}" data-action="login" data-size="flexible" data-language="fr"></div>
                 {% endif %}
                 <twig:Button type="submit" icon="logIn" iconPosition="start" block>Se connecter</twig:Button>
             </form>

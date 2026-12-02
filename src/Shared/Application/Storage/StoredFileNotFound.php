@@ -6,8 +6,8 @@ namespace App\Shared\Application\Storage;
 
 final class StoredFileNotFound extends \RuntimeException
 {
-    public static function withId(string $id): self
+    public static function withId(string $id, ?\Throwable $previous = null): self
     {
-        return new self(\sprintf('Fichier %s introuvable ou indisponible.', $id));
+        return new self(\sprintf('Fichier %s introuvable ou indisponible.', $id), 0, $previous);
     }
 }

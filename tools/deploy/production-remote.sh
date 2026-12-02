@@ -44,8 +44,8 @@ console app:labels:sync
 for doc in cgu:cgu cgv:cgv cgv_pro:cgv-professionnels privacy:politique-de-confidentialite legal_notice:mentions-legales cookies:cookies; do
   console app:legal:publish "${doc%%:*}" "config/legal/${doc#*:}.html" --if-missing
 done
-# Buckets privés des fichiers (photos de demande, documents) : créés s'ils manquent ; sans eux, tout envoi échoue.
-console app:storage:setup || echo "::warning::stockage S3 (SeaweedFS) injoignable ou refusé : l'envoi de photos et de documents ne fonctionnera pas"
+# Stockage privé des fichiers (photos de demande, documents) sur le disque : dossiers créés et écriture vérifiée.
+console app:storage:setup || echo "::warning::stockage des fichiers non inscriptible (STORAGE_DIR) : l'envoi de photos et de documents ne fonctionnera pas"
 console app:search:reindex || echo "::warning::réindexation de la recherche impossible (Meilisearch ?) : repli PostgreSQL"
 console messenger:stop-workers   # les workers redémarrent sur le nouveau code (superviseur)
 if [ -n "${DEPLOY_RESTART:-}" ]; then bash -c "$DEPLOY_RESTART"; fi
