@@ -70,9 +70,25 @@ final class EmailVerificationPageTest extends WebTestCase
         self::assertResponseStatusCodeSame(403);
 
         $this->client->submit($crawler->selectButton('Renvoyer le lien')->form());
-        self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('h1', 'Vérifiez votre boîte mail');
+        self::assertResponseRedirects('/verification-email/envoye', 303, 'redirection : Turbo n’affiche rien d’une réponse de formulaire non redirigée');
         self::assertEmailCount(1);
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('h1', 'Vérifiez votre boîte mail');
+        self::assertSelectorTextContains('.tm-toasts', 'E-mail envoyé');
+    }
+
+    public function testBannerResendStaysOnTheCurrentPageAndIgnoresForeignTargets(): void
+    {
+        $link = $this->link();
+        $connection = self::getContainer()->get(\Doctrine\DBAL\Connection::class);
+        \assert($connection instanceof \Doctrine\DBAL\Connection);
+        $connection->executeStatement("UPDATE identity.email_verification_token SET created_at = now() - interval '2 days', expires_at = now() - interval '1 day'");
+        $token = (string) $this->client->request('GET', $link)->filter('form input[name="_token"]')->attr('value');
+
+        foreach (['https://evil.test/x' => '/verification-email/envoye', '//evil.test' => '/verification-email/envoye', '/\\evil.test' => '/verification-email/envoye', '/espace-client?onglet=demandes' => '/espace-client?onglet=demandes'] as $back => $expected) {
+            $this->client->request('POST', '/verification-email/renvoyer', ['_token' => $token, '_back' => $back]);
+            self::assertResponseRedirects($expected, 303, $back);
+        }
     }
 
     public function testUnknownLinkIsNotFound(): void

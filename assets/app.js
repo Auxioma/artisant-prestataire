@@ -1,5 +1,6 @@
 import './stimulus_bootstrap.js';
 import './field_focus.js';
+import './submit_feedback.js';
 
 /*
  * Les feuilles de styles sont chargées par des balises <link> (templates/base.html.twig) et non importées ici :

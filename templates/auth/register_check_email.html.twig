@@ -14,6 +14,7 @@
             <p class="tm-body-sm tm-muted">Pensez à regarder dans vos courriers indésirables. Vous avez déjà un compte avec cette adresse ? Un e-mail vous l’indique.</p>
             <form method="post" action="{{ path('identity_resend_verification') }}" data-controller="countdown" data-countdown-seconds-value="{{ tm_setting_int('auth.email_resend_cooldown_sec') }}">
                 <input type="hidden" name="_token" value="{{ csrf_token('email_verification_resend') }}">
+                <input type="hidden" name="_back" value="{{ app.request.requestUri }}">
                 <twig:Button type="submit" variant="secondary" data-countdown-target="button">Renvoyer l’e-mail</twig:Button>
                 <p class="tm-caption" data-countdown-target="hint" aria-live="polite"></p>
             </form>
