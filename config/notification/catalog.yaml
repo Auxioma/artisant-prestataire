@@ -275,6 +275,11 @@ notifications:
         recipient: "Abonné"
         channels: [email]
         variables: [lien, lien_desinscription]
+    'E-92':
+        label: "Métier proposé à l'inscription pro : retenu (ajouté à vos métiers) / non retenu"
+        recipient: "Artisan"
+        channels: [email, in_app]
+        variables: [prenom, metier_propose, retenu, metier, ajoute, motif, lien]
     'E-95':
         label: "Mise à jour des CGU / CGV"
         recipient: "Tous"

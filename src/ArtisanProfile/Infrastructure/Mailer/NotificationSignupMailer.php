@@ -59,6 +59,11 @@ final readonly class NotificationSignupMailer implements SignupMailer
         $this->notifier->notify(new Notification('E-26', $email, $userId, ['prenom' => $firstName, 'suspendu' => $suspended, 'motif' => $reason, 'lien_aide' => $this->urls->generate('artisan_signup_submitted', [], UrlGeneratorInterface::ABSOLUTE_URL)]));
     }
 
+    public function sendJobProposalDecision(string $email, string $firstName, string $proposedName, ?string $finalJobName, bool $added, ?string $note, string $userId): void
+    {
+        $this->notify('E-92', $email, $userId, ['prenom' => $firstName, 'metier_propose' => $proposedName, 'retenu' => null !== $finalJobName, 'metier' => $finalJobName, 'ajoute' => $added, 'motif' => $note]);
+    }
+
     /** @param array<string, scalar|null> $variables */
     private function notify(string $code, string $email, string $userId, array $variables): void
     {

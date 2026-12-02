@@ -6,8 +6,10 @@ namespace App\Catalog\Infrastructure\Proposal;
 
 use App\Catalog\Application\Proposal\JobProposalOf;
 use App\Catalog\Application\Proposal\JobProposals;
+use App\Catalog\Application\Proposal\JobProposalsOfUser;
 use App\Catalog\Application\Proposal\JobProposalStore;
 use App\Catalog\Application\Proposal\JobProposalView;
+use App\Catalog\Application\Proposal\JobProposers;
 use App\Shared\Application\Bus\QueryHandler;
 use App\Shared\Infrastructure\Persistence\DbalValue;
 use Doctrine\DBAL\Connection;
@@ -28,11 +30,25 @@ final readonly class DbalJobProposalStore implements JobProposalStore, QueryHand
     {
     }
 
-    /** @return list<JobProposalView>|JobProposalView|int|null */
-    public function __invoke(JobProposals|JobProposalOf $query): array|JobProposalView|int|null
+    /** @return list<JobProposalView>|list<string>|JobProposalView|int|null */
+    public function __invoke(JobProposals|JobProposalOf|JobProposalsOfUser|JobProposers $query): array|JobProposalView|int|null
     {
         if ($query instanceof JobProposalOf) {
             return $this->find($query->proposalId);
+        }
+        if ($query instanceof JobProposalsOfUser) {
+            if (!self::isUuid($query->userId)) {
+                return [];
+            }
+
+            return array_map(self::view(...), $this->connection->fetchAllAssociative(self::SELECT.' WHERE p.user_id = :user ORDER BY p.created_at DESC LIMIT '.JobProposalsOfUser::LIMIT, ['user' => $query->userId]));
+        }
+        if ($query instanceof JobProposers) {
+            if (!self::isUuid($query->proposedJobId)) {
+                return [];
+            }
+
+            return array_values(array_map(DbalValue::string(...), $this->connection->fetchFirstColumn('SELECT DISTINCT user_id FROM catalog.job_proposal WHERE job_id = :job AND user_id IS NOT NULL', ['job' => $query->proposedJobId])));
         }
         if ($query->countOnly) {
             return DbalValue::int($this->connection->fetchOne("SELECT count(DISTINCT job_id) FROM catalog.job_proposal WHERE status = 'pending'"));
@@ -55,7 +71,7 @@ final readonly class DbalJobProposalStore implements JobProposalStore, QueryHand
 
     public function find(string $id): ?JobProposalView
     {
-        if (1 !== preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $id)) {
+        if (!self::isUuid($id)) {
             return null;
         }
         $row = $this->connection->fetchAssociative(self::SELECT.' WHERE p.id = :id', ['id' => $id]);
@@ -76,6 +92,11 @@ final readonly class DbalJobProposalStore implements JobProposalStore, QueryHand
         return DbalValue::int(null === $userId
             ? $this->connection->fetchOne('SELECT count(*) FROM catalog.job_proposal WHERE user_id IS NULL AND created_at >= :since', ['since' => $since->format(\DATE_ATOM)])
             : $this->connection->fetchOne('SELECT count(*) FROM catalog.job_proposal WHERE user_id = :user AND created_at >= :since', ['user' => $userId, 'since' => $since->format(\DATE_ATOM)]));
+    }
+
+    private static function isUuid(string $id): bool
+    {
+        return 1 === preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $id);
     }
 
     /** @param array<string, mixed> $row */

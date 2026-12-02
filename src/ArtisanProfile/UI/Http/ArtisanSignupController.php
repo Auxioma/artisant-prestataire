@@ -10,9 +10,16 @@ use App\ArtisanProfile\Application\Signup\DeclareCompany;
 use App\ArtisanProfile\Application\Signup\LookupCompany;
 use App\ArtisanProfile\Application\Signup\SignupRejected;
 use App\ArtisanProfile\Domain\Profile\ArtisanRuleViolation;
+use App\Catalog\Application\Proposal\JobProposalOf;
+use App\Catalog\Application\Proposal\JobProposalsOfUser;
+use App\Catalog\Application\Proposal\JobProposalView;
+use App\Catalog\Application\Proposal\ProposeJob;
 use App\Catalog\Application\Query\JobIndexEntries;
 use App\Catalog\Application\Query\JobIndexEntry;
+use App\Catalog\Domain\Exception\CatalogRuleViolation;
 use App\Shared\Application\Settings\SettingKey;
+use App\Shared\Domain\Exception\InvalidValue;
+use App\Shared\Domain\Identifier\IdGenerator;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -24,6 +31,8 @@ use Symfony\Component\Routing\Attribute\Route;
 #[Route('/inscription/pro')]
 final class ArtisanSignupController extends AbstractSignupController
 {
+    /** Valeur « Autre catégorie » du formulaire de proposition de métier (BO06), comme dans le tunnel de devis. */
+    private const string NEW_CATEGORY = 'autre';
     private const array MESSAGES = [
         SignupRejected::SIRET_INVALID => 'Ce numéro SIRET est invalide.',
         SignupRejected::SIRET_TAKEN => 'Cette entreprise est déjà inscrite. Contactez-nous si vous pensez qu’il s’agit d’une erreur.',
@@ -96,7 +105,7 @@ final class ArtisanSignupController extends AbstractSignupController
     }
 
     #[Route('/metiers', name: 'artisan_signup_jobs', methods: ['GET', 'POST'])]
-    public function jobs(Request $request): Response
+    public function jobs(Request $request, IdGenerator $ids): Response
     {
         $state = $this->state();
         if (null !== $redirect = $this->guardStep($state, 3)) {
@@ -105,16 +114,34 @@ final class ArtisanSignupController extends AbstractSignupController
         $selected = $state->jobIds;
         $main = $state->mainJobId;
         $error = null;
+        $proposalPosted = [];
 
         if ($request->isMethod('POST')) {
             $this->assertCsrf($request, 'artisan_jobs');
             $selected = array_values(array_filter($request->request->all('jobs'), \is_string(...)));
             $main = $request->request->getString('main') ?: ($selected[0] ?? null);
-            if ([] === $selected) {
-                $error = 'Choisissez au moins un métier.';
-            } else {
+            $pending = null;
+            try {
+                $proposal = $this->proposeJob($request, $ids);
+                if (null !== $proposal && !$proposal->isPending() && !\in_array($proposal->jobId, $selected, true)) {
+                    $selected[] = $proposal->jobId; // métier déjà au référentiel, saisi au lieu d'être coché
+                    $main ??= $proposal->jobId;
+                }
+                $pending = $proposal?->isPending() ? $proposal->proposedJobName : null;
+            } catch (CatalogRuleViolation|InvalidValue $e) {
+                $error = $e->getMessage();
+                $proposalPosted = $request->request->all();
+            }
+            if (null === $error && [] === $selected) {
+                $error = null === $pending
+                    ? 'Choisissez au moins un métier.'
+                    : \sprintf('Votre proposition « %s » est bien transmise. En attendant sa validation, cochez aussi le métier le plus proche pour continuer.', $pending);
+            } elseif (null === $error) {
                 try {
                     $this->commands->dispatch(new ChooseJobs($this->userId(), $selected, (string) $main));
+                    if (null !== $pending) {
+                        $this->addFlash('success', \sprintf('Proposition « %s » transmise : elle sera ajoutée à vos métiers dès sa validation par notre équipe (vous serez prévenu par e-mail).', $pending));
+                    }
 
                     return $this->redirectToRoute('artisan_signup_area', status: Response::HTTP_SEE_OTHER);
                 } catch (SignupRejected|ArtisanRuleViolation $e) {
@@ -138,6 +165,35 @@ final class ArtisanSignupController extends AbstractSignupController
             'main' => $main,
             'max_jobs' => $this->settings->int(SettingKey::ProMaxJobs),
             'error' => $error,
+            'proposals' => $this->queries->ask(new JobProposalsOfUser($this->userId())),
+            'posted' => $proposalPosted,
+            'new_category' => self::NEW_CATEGORY,
         ], new Response(status: null === $error ? Response::HTTP_OK : Response::HTTP_UNPROCESSABLE_ENTITY));
+    }
+
+    /**
+     * BO06 — « Mon métier n'est pas dans la liste » : proposé au référentiel (catégorie existante ou nouvelle), créé
+     * invisible jusqu'à la décision du back-office ; l'artisan le reçoit alors dans ses métiers (ApplyJobProposalDecision).
+     */
+    private function proposeJob(Request $request, IdGenerator $ids): ?JobProposalView
+    {
+        $name = trim($request->request->getString('proposal_job'));
+        if ('' === $name) {
+            return null;
+        }
+        $category = $request->request->getString('proposal_category');
+        $categoryName = trim($request->request->getString('proposal_category_name'));
+        if ('' === $category) {
+            throw new CatalogRuleViolation('Choisissez la catégorie la plus proche du métier proposé, ou « Autre catégorie ».');
+        }
+        if (self::NEW_CATEGORY === $category && '' === $categoryName) {
+            throw new CatalogRuleViolation('Indiquez le nom de la nouvelle catégorie.');
+        }
+        $proposalId = $ids->next();
+        $new = self::NEW_CATEGORY === $category;
+        $this->commands->dispatch(new ProposeJob($proposalId, $name, $new ? null : $category, $new ? $categoryName : null, $this->userId()));
+        $proposal = $this->queries->ask(new JobProposalOf($proposalId));
+
+        return $proposal instanceof JobProposalView ? $proposal : null;
     }
 }

@@ -30,4 +30,10 @@ interface SignupMailer
 
     /** E-26 — compte professionnel suspendu (motif) ou réactivé. */
     public function sendAccountStatus(string $email, string $firstName, bool $suspended, ?string $reason, string $userId): void;
+
+    /**
+     * E-92 — décision sur le métier proposé par l'artisan : retenu (`finalJobName`, ajouté à ses métiers si `added`) ou
+     * non retenu (`finalJobName` null, motif `note`).
+     */
+    public function sendJobProposalDecision(string $email, string $firstName, string $proposedName, ?string $finalJobName, bool $added, ?string $note, string $userId): void;
 }

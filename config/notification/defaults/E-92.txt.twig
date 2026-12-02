@@ -1,0 +1,11 @@
+Bonjour {{ prenom }},
+
+{% if retenu %}Le métier que vous avez proposé, « {{ metier_propose }} », est désormais disponible sur TrouveMoi{% if metier != metier_propose %} sous le nom « {{ metier }} »{% endif %}.
+{% if ajoute %}Il a été ajouté à vos métiers : vous recevrez les demandes correspondantes dès la validation de votre dossier.
+{% else %}Vous avez déjà atteint le nombre maximal de métiers, ou votre dossier est déjà validé : contactez-nous pour l'ajouter à votre profil.
+{% endif %}
+{% else %}Le métier que vous avez proposé, « {{ metier_propose }} », n'a pas été retenu.
+Motif : {{ motif }}
+Vos autres métiers ne changent pas.
+{% endif %}
+{{ lien }}
