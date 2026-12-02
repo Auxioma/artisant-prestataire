@@ -10,7 +10,11 @@ interface ObjectStorage
     /** @param resource $stream */
     public function write(StorageZone $zone, string $key, $stream): void;
 
-    /** @return resource */
+    /**
+     * @return resource
+     *
+     * @throws \App\Shared\Application\Storage\StoredFileNotFound fichier absent du stockage
+     */
     public function read(StorageZone $zone, string $key);
 
     public function delete(StorageZone $zone, string $key): void;

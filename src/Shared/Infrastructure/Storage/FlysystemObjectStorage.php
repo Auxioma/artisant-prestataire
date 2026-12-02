@@ -6,9 +6,11 @@ namespace App\Shared\Infrastructure\Storage;
 
 use App\Shared\Application\Storage\Port\ObjectStorage;
 use App\Shared\Application\Storage\Port\StorageZone;
+use App\Shared\Application\Storage\StoredFileNotFound;
 use League\Flysystem\FilesystemException;
 use League\Flysystem\FilesystemOperator;
 use League\Flysystem\UnableToDeleteFile;
+use League\Flysystem\UnableToReadFile;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 
 /** Deux espaces Flysystem privés (dossiers distincts sur le disque du serveur, mémoire en test). */
@@ -29,7 +31,12 @@ final readonly class FlysystemObjectStorage implements ObjectStorage
 
     public function read(StorageZone $zone, string $key)
     {
-        return $this->zone($zone)->readStream(self::path($key));
+        try {
+            return $this->zone($zone)->readStream(self::path($key));
+        } catch (UnableToReadFile $e) {
+            // Fichier absent du disque (référencé en base mais jamais copié, ou supprimé) : 404 pour l'appelant, pas 500.
+            throw StoredFileNotFound::withId($key, $e);
+        }
     }
 
     public function delete(StorageZone $zone, string $key): void
@@ -41,7 +48,12 @@ final readonly class FlysystemObjectStorage implements ObjectStorage
         }
     }
 
-    /** @throws FilesystemException */
+    /**
+     * URL signée : non disponible avec le stockage sur disque (aucun appelant dans l'application ; les fichiers sont
+     * servis par des contrôleurs qui vérifient l'accès, cf. PublicMediaController, MessagesController).
+     *
+     * @throws FilesystemException
+     */
     public function temporaryUrl(string $key, \DateTimeImmutable $expiresAt, string $downloadName, string $contentType): string
     {
         return $this->documents->temporaryUrl(self::path($key), $expiresAt, ['get_object_options' => [
