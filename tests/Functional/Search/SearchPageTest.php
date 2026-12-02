@@ -56,8 +56,21 @@ final class SearchPageTest extends WebTestCase
         self::assertStringContainsString('Nouveau', $card, 'aucune note inventée sans avis');
         self::assertStringContainsString('métier (30 %)', $crawler->filter('.tm-search__ranking')->text(), 'critères de classement exposés (L111-7)');
         self::assertSame('search_results_view', $crawler->filter('.tm-search')->attr('data-analytics-auto-event-value'));
-        self::assertNotNull($crawler->filter('input[name="metiers[]"][value="plombier"]')->attr('checked'), 'métier recherché coché dans les filtres');
-        self::assertNull($crawler->filter('input[name="metiers[]"][value="chauffe-eau"]')->attr('checked'));
+        self::assertNotNull($crawler->filter('.tm-search__filters input[name="metiers[]"][value="plombier"]')->attr('checked'), 'métier recherché coché dans les filtres');
+        self::assertNull($crawler->filter('.tm-search__filters input[name="metiers[]"][value="chauffe-eau"]')->attr('checked'));
+        self::assertSame(['plombier'], $crawler->filter('.tm-search__bar .tm-job-chips input[name="metiers[]"]')->each(static fn ($i): string => (string) $i->attr('value')), 'métier repris en pastille dans la barre');
+    }
+
+    public function testSeveralJobsFromTheMainSearchBarAcrossCategories(): void
+    {
+        $this->dossierDispatch(new \App\Catalog\Application\Command\CreateCategory('Électricité', 'zap'));
+        $this->dossierDispatch(new \App\Catalog\Application\Command\CreateJob('electricite', 'Électricien'));
+        $crawler = $this->client->request('GET', '/recherche?'.http_build_query(['metiers' => ['plombier', 'electricien', 'inconnu'], 'lieu' => '76341']));
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('h1', 'Plombier, Électricien');
+        self::assertSame(['plombier', 'electricien'], $crawler->filter('.tm-search__bar .tm-job-chips input[name="metiers[]"]')->each(static fn ($i): string => (string) $i->attr('value')), 'inconnu ignoré');
+        self::assertCount(1, $crawler->filter('.tm-search__filters input[type="hidden"][name="metiers[]"][value="electricien"]'), 'métier d’une autre catégorie conservé par les filtres');
     }
 
     public function testEmptyStateOffersAWiderRadius(): void

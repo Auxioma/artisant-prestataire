@@ -1,10 +1,12 @@
 {#- P02 (Figma 95:395) — recherche et résultats : barre compacte, en-tête (H1 dynamique, compteur, tri), filtres, cartes horizontales, « Afficher plus », états vide / sans lieu. -#}
 {% extends 'base.html.twig' %}
 {% set active_nav = 'search' %}
-{% block title %}{{ job ? job.name : 'Professionnels' }}{{ place ? ' ' ~ place.name|a_lieu }} — TrouveMoi{% endblock %}
+{% block title %}{{ selected_jobs|length > 1 ? selected_jobs|first.name ~ ' et autres métiers' : (job ? job.name : 'Professionnels') }}{{ place ? ' ' ~ place.name|a_lieu }} — TrouveMoi{% endblock %}
 {% block meta %}<meta name="robots" content="noindex, follow">{% endblock %}
 {% block body %}
-{% set h1 = (job ? job.name : 'Professionnels') ~ (place ? ' ' ~ place.name|a_lieu ~ ' et alentours' : '') %}
+{#- Plusieurs métiers choisis : « Électricien, Papier peint » (au-delà de trois : « Électricien et 3 autres métiers »). -#}
+{% set jobs_label = selected_jobs|length > 3 ? selected_jobs|first.name ~ ' et ' ~ (selected_jobs|length - 1) ~ ' autres métiers' : (selected_jobs is not empty ? selected_jobs|map(j => j.name)|join(', ') : (job ? job.name : 'Professionnels')) %}
+{% set h1 = jobs_label ~ (place ? ' ' ~ place.name|a_lieu ~ ' et alentours' : '') %}
 {% set count = result ? result.total : 0 %}
 {% set active_filters = (selected_jobs|length > 1 ? 1 : 0) + (note ? 1 : 0) + labels|length %}
 <div class="tm-search"{% if result %} data-controller="analytics" data-analytics-auto-event-value="{{ count > 0 ? 'search_results_view' : 'search_no_result' }}" data-analytics-auto-type-value="{{ count }}"{% endif %}>
@@ -12,10 +14,11 @@
         <div class="tm-container">
             <twig:Breadcrumb :items="[{label: 'Accueil', href: tm_path('public_home')}]|merge(job ? [{label: job.categoryName, href: tm_path('catalog_category', {slug: job.categorySlug})}] : [])|merge([{label: place ? place.name : 'Recherche'}])" />
             <form method="get" action="{{ path('public_search') }}" class="tm-search__bar" role="search" data-turbo="false">
-                <div class="tm-search__field" data-controller="autocomplete" data-autocomplete-url-value="{{ path('search_autocomplete') }}" data-autocomplete-scope-value="metier">
+                <div class="tm-search__field" data-controller="autocomplete job-chips" data-action="autocomplete:selected->job-chips#add" data-autocomplete-url-value="{{ path('search_autocomplete') }}" data-autocomplete-scope-value="metier">
                     <label class="tm-search__label" for="search_job">Métier</label>
-                    <input class="tm-search__input" id="search_job" type="text" value="{{ job ? job.name }}" placeholder="Plombier, électricien…" autocomplete="off" maxlength="80" data-autocomplete-target="input" data-action="input->autocomplete#suggest">
-                    <input type="hidden" name="metier" value="{{ job ? job.slug }}" data-autocomplete-target="value">
+                    <input class="tm-search__input" id="search_job" type="text" placeholder="Plombier, électricien…" autocomplete="off" maxlength="80" data-autocomplete-target="input" data-job-chips-target="input" data-action="input->autocomplete#suggest">
+                    <input type="hidden" name="metier" data-autocomplete-target="value" data-job-chips-target="value">
+                    {% include 'search/_job_chips.html.twig' with {jobs: selected_jobs} only %}
                     <ul class="tm-area__suggestions" id="search_job_list" role="listbox" aria-label="Métiers proposés" hidden data-autocomplete-target="list"></ul>
                 </div>
                 <div class="tm-search__field" data-controller="autocomplete" data-autocomplete-url-value="{{ path('search_autocomplete') }}" data-autocomplete-scope-value="lieu">
@@ -53,6 +56,7 @@
                 <fieldset class="tm-search__group"><legend>Confiance</legend>
                     <label class="tm-check"><input class="tm-check__input" type="checkbox" checked disabled><span>Professionnels vérifiés uniquement</span></label>
                 </fieldset>
+                {% for j in selected_jobs|filter(j => j.slug not in category_jobs|map(c => c.slug)) %}<input type="hidden" name="metiers[]" value="{{ j.slug }}">{% endfor %}
                 {% if category_jobs|length > 1 %}
                 <fieldset class="tm-search__group"><legend>Métier</legend>
                     {% for j in category_jobs %}<label class="tm-check"><input class="tm-check__input" type="checkbox" name="metiers[]" value="{{ j.slug }}"{{ j.slug in selected_jobs|map(s => s.slug) ? ' checked' }} data-action="change->autosubmit#submit"><span>{{ j.name }}</span></label>{% endfor %}

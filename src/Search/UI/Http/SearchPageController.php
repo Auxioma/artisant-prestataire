@@ -34,6 +34,7 @@ final class SearchPageController extends AbstractController
         SearchArtisans::SORT_RATING => 'Meilleures notes',
         SearchArtisans::SORT_REVIEWS => 'Nombre d’avis',
     ];
+    private const int MAX_JOBS = 10;
     private const int MAX_LABELS = 10;
     private const int MAX_PAGE = 50;
 
@@ -50,10 +51,19 @@ final class SearchPageController extends AbstractController
             $radius = $this->settings->int(SettingKey::SearchDefaultRadiusKm);
         }
 
-        $job = $this->job($request->query->getString('metier'));
+        // Métiers choisis : pastilles de la barre de recherche ou cases du filtre (`metiers[]`, toutes catégories,
+        // inconnus ignorés) ; à défaut, le métier `metier` (anciens liens, pages catégorie). Le métier de référence
+        // (fil d'Ariane, cases « Métier » de sa catégorie) est `metier`, sinon le premier choisi.
+        $selectedJobs = [];
+        $slugs = array_unique(array_filter($request->query->all('metiers'), static fn (mixed $s): bool => \is_string($s) && '' !== $s && \strlen($s) <= 100));
+        foreach (\array_slice($slugs, 0, self::MAX_JOBS) as $slug) {
+            $selected = $this->job($slug);
+            if (null !== $selected) {
+                $selectedJobs[] = $selected;
+            }
+        }
+        $job = $this->job($request->query->getString('metier')) ?? ($selectedJobs[0] ?? null);
         $categoryJobs = null === $job ? [] : $this->categoryJobs($job);
-        $selectedSlugs = array_values(array_filter($request->query->all('metiers'), static fn (mixed $s): bool => \is_string($s)));
-        $selectedJobs = array_values(array_filter($categoryJobs, static fn (JobIndexEntry $j): bool => \in_array($j->slug, $selectedSlugs, true)));
         if (null !== $job && [] === $selectedJobs) {
             $selectedJobs = [$job];
         }

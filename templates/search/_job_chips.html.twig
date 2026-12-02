@@ -1,0 +1,6 @@
+{#- Pastilles des métiers choisis dans une barre de recherche (contrôleur job-chips) : jobs = liste de {slug, name}. -#}
+<ul class="tm-job-chips" aria-label="Métiers choisis" data-job-chips-target="chips"{{ (jobs ?? []) is empty ? ' hidden' }}>
+    {%- for j in jobs ?? [] -%}
+        <li class="tm-job-chips__chip"><input type="hidden" name="metiers[]" value="{{ j.slug }}"><span>{{ j.name }}</span><button type="button" class="tm-job-chips__remove" aria-label="Retirer {{ j.name }}" data-action="job-chips#remove">×</button></li>
+    {%- endfor -%}
+</ul>
