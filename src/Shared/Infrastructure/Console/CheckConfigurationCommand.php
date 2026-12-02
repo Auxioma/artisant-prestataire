@@ -8,6 +8,7 @@ use App\Shared\Application\Security\SecretBox;
 use App\Shared\Application\Storage\Port\AntivirusScanner;
 use App\Shared\Application\Storage\Port\ObjectStorage;
 use App\Shared\Application\Storage\Port\StorageZone;
+use App\Shared\Application\Storage\StoredFileNotFound;
 use App\Shared\Domain\Identifier\IdGenerator;
 use App\Shared\Infrastructure\Persistence\DbalValue;
 use Doctrine\DBAL\Connection;
@@ -107,6 +108,23 @@ final class CheckConfigurationCommand extends Command
             // Étape 3 : chaque fichier déposé est écrit en quarantaine, analysé par un worker, puis rangé en documents.
             'Stockage fichiers, quarantaine' => fn () => $this->probeStorage(StorageZone::Quarantine),
             'Stockage fichiers, documents' => fn () => $this->probeStorage(StorageZone::Documents),
+            // Fichiers analysés en base mais absents du dossier lu par le site : worker démarré avec un autre STORAGE_DIR
+            // (lancé avant une modification de .env.local) ; il a rangé les fichiers ailleurs.
+            'Fichiers récents lisibles' => function (): void {
+                $ids = $this->connection->fetchFirstColumn("SELECT id FROM shared.stored_file WHERE status = 'available' ORDER BY created_at DESC LIMIT 20");
+                $missing = 0;
+                foreach ($ids as $id) {
+                    try {
+                        $stream = $this->storage->read(StorageZone::Documents, DbalValue::string($id));
+                        fclose($stream);
+                    } catch (StoredFileNotFound) {
+                        ++$missing;
+                    }
+                }
+                if ($missing > 0) {
+                    throw new \RuntimeException(\sprintf('%d fichier(s) récent(s) sur %d absents de STORAGE_DIR : workers à redémarrer (messenger:stop-workers) et fichiers à replacer.', $missing, \count($ids)));
+                }
+            },
             'Antivirus (CLAMAV_DSN)' => function (): void {
                 $stream = fopen('php://memory', 'w+');
                 \assert(false !== $stream);
