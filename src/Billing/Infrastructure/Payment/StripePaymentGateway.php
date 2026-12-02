@@ -80,7 +80,11 @@ final class StripePaymentGateway implements PaymentGateway
 
     public function saveProduct(?string $productId, string $name, ?string $description, bool $active, array $metadata, string $idempotencyKey): string
     {
-        $params = ['name' => $name, 'description' => $description ?? '', 'active' => $active, 'metadata' => $metadata];
+        $params = ['name' => $name, 'active' => $active, 'metadata' => $metadata];
+        // Stripe refuse une description vide (« cannot be unset ») : formule sans description = champ non envoyé.
+        if (null !== $description && '' !== trim($description)) {
+            $params['description'] = $description;
+        }
         if (null === $productId) {
             // Abonnement à un service numérique : code de taxe Stripe des SaaS (B2B, ADR-0009).
             return $this->call('product', static fn (StripeClient $c): string => $c->products->create(
