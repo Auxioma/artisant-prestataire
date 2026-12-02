@@ -58,7 +58,7 @@ curl 'http://localhost:8090/api/suggestions?type=lieu&q=st%20etienne'
 
 ## Services tiers
 
-Sirene (INSEE), géocodage BAN (Géoplateforme IGN), VIES, Turnstile et HIBP passent chacun par un client HTTP dédié à hôte fixe, interdit de réseau privé (anti-SSRF). En développement, Turnstile utilise les clés de test publiques de Cloudflare (toujours valides) ; Sirene demande une clé du portail des API de l'INSEE (`INSEE_SIRENE_API_KEY` dans `.env.local`, ou `secrets:set` en production), sans quoi le service est signalé indisponible.
+Sirene (INSEE), géocodage BAN (Géoplateforme IGN), VIES, Turnstile et HIBP passent chacun par un client HTTP dédié à hôte fixe, interdit de réseau privé (anti-SSRF). En développement, Turnstile utilise les clés de test publiques de Cloudflare (toujours valides) ; Sirene demande une clé du portail des API de l'INSEE (`INSEE_SIRENE_API_KEY` dans `.env.local`), sans quoi le service est signalé indisponible.
 
 ## Documents légaux et inscription
 
@@ -77,7 +77,7 @@ docker compose exec php bin/console app:notification:sync              # catalog
 docker compose exec php bin/console app:notification:sync --env=test    # base de test (fait aussi par la CI)
 ```
 
-Contenus par défaut : `config/notification/defaults/<code>.{subject,preheader,html,txt,in_app}.twig` (Twig en bac à sable, variables en français comme `prenom` ou `lien`, fonction `bouton(lien, libellé)`). Un modèle modifié en back-office n'est plus remplacé. En dev, les e-mails arrivent dans Mailpit (http://localhost:8025) ; en production `MAILER_DSN=brevo+api://CLÉ@default` via `secrets:set`. Journal d'envoi : table `notification.delivery`.
+Contenus par défaut : `config/notification/defaults/<code>.{subject,preheader,html,txt,in_app}.twig` (Twig en bac à sable, variables en français comme `prenom` ou `lien`, fonction `bouton(lien, libellé)`). Un modèle modifié en back-office n'est plus remplacé. En dev, les e-mails arrivent dans Mailpit (http://localhost:8025) ; en production `MAILER_DSN` (SMTP ou `brevo+api://CLÉ@default`) dans `.env.local` du serveur. Journal d'envoi : table `notification.delivery`.
 
 ## Stockage de fichiers
 
@@ -85,7 +85,7 @@ Contenus par défaut : `config/notification/defaults/<code>.{subject,preheader,h
 docker compose exec php bin/console app:storage:setup   # prépare le stockage privé des fichiers (var/storage)
 ```
 
-Tout fichier passe par `FileUploader` (contrôle, ré-encodage, quarantaine), puis par l'analyse ClamAV dans le worker, avant d'être disponible. Les justificatifs sont chiffrés avec la clé maîtresse `STORAGE_KEKS`. La valeur de `.env` est une clé nulle de développement, refusée en production. Pour générer une vraie clé : `php -r 'echo "k1:".base64_encode(random_bytes(32));'`, puis `bin/console secrets:set STORAGE_KEKS` et `STORAGE_KEK_CURRENT=k1`. Pour une rotation, ajouter `;k2:…` et passer `STORAGE_KEK_CURRENT` à `k2` : les anciens fichiers restent lisibles.
+Tout fichier passe par `FileUploader` (contrôle, ré-encodage, quarantaine), puis par l'analyse ClamAV dans le worker, avant d'être disponible. Les justificatifs sont chiffrés avec la clé maîtresse `STORAGE_KEKS`. La valeur de `.env` est une clé nulle de développement, refusée en production. Pour générer une vraie clé : `php -r 'echo "k1:".base64_encode(random_bytes(32));'`, à placer dans `.env.local` du serveur (`STORAGE_KEKS=k1:…`, `STORAGE_KEK_CURRENT=k1`). Pour une rotation, ajouter `;k2:…` et passer `STORAGE_KEK_CURRENT` à `k2` : les anciens fichiers restent lisibles.
 
 ## Back-office
 
@@ -109,7 +109,7 @@ APP_ENV=test bin/console doctrine:migrations:migrate -n   # base de test (suffix
 - Le domaine (`src/*/Domain`) est du PHP pur : Deptrac fait échouer le build si cette règle est violée.
 - Aucune valeur métier en dur (RG-014) : on la lit via `SettingsProvider`. Une règle PHPStan dédiée vérifie les policies et les handlers.
 - Commits au format Conventional Commits, avec la référence CDC : `feat(quote): envoi atomique du devis (RG-101)`.
-- Les secrets ne se commitent jamais : utiliser `bin/console secrets:set`. gitleaks tourne en CI.
+- Les secrets ne se commitent jamais : en développement `.env.dev.local`, en production `.env.local` du serveur (modèle `tools/deploy/env.prod.example`). gitleaks tourne en CI.
 
 ## Référentiel des services (Catalog)
 

@@ -56,6 +56,12 @@ final class CheckConfigurationCommand extends Command
         private readonly string $storageDir,
         #[Autowire('%kernel.project_dir%/public')]
         private readonly string $publicDir,
+        #[Autowire('%kernel.environment%')]
+        private readonly string $environment,
+        #[Autowire('%kernel.debug%')]
+        private readonly bool $debug,
+        #[Autowire('%env(DEFAULT_URI)%')]
+        private readonly string $defaultUri,
     ) {
         parent::__construct();
     }
@@ -63,6 +69,19 @@ final class CheckConfigurationCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $checks = [
+            // .env.local du serveur : APP_ENV=prod. En « dev », erreurs détaillées et barre de débogage visibles de tous.
+            'Environnement (APP_ENV)' => function (): void {
+                if ('prod' !== $this->environment || $this->debug) {
+                    throw new \RuntimeException(\sprintf('environnement « %s »%s : mettre APP_ENV=prod dans .env.local, puis composer dump-env prod.', $this->environment, $this->debug ? ' avec débogage' : ''));
+                }
+            },
+            // Liens des e-mails envoyés par les workers (aucune requête HTTP pour deviner l'adresse du site).
+            'Adresse du site (DEFAULT_URI)' => function (): void {
+                $host = parse_url($this->defaultUri, \PHP_URL_HOST);
+                if ('https' !== parse_url($this->defaultUri, \PHP_URL_SCHEME) || !\is_string($host) || \in_array($host, ['localhost', '127.0.0.1'], true)) {
+                    throw new \RuntimeException('pas une adresse https publique : les liens des e-mails (confirmation, devis) seraient faux.');
+                }
+            },
             'Clé de chiffrement (STORAGE_KEKS)' => function (): void {
                 if ('ok' !== $this->secrets->open($this->secrets->seal('ok'))) {
                     throw new \RuntimeException('Déchiffrement incohérent.');
