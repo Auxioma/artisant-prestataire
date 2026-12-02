@@ -62,7 +62,13 @@ final class AgendaTest extends KernelTestCase
         $hourly = \count($slots);
 
         $this->dossierDispatch(new SaveAgendaSettings(self::DOSSIER_USER, 120, 48, true));
-        self::assertCount(intdiv($hourly, 2), $this->slots(), 'créneaux de 2 h');
+        // Créneaux de 2 h : moitié moins, à une près (selon l'heure du test, une plage coupée par le délai de
+        // prévenance ou la fin de l'horizon peut garder un nombre impair de créneaux d'une heure).
+        $twoHours = $this->slots();
+        foreach ($twoHours as [$start, $end]) {
+            self::assertSame(7200, $end->getTimestamp() - $start->getTimestamp(), 'créneaux de 2 h');
+        }
+        self::assertLessThanOrEqual(1, abs(\count($twoHours) - $hourly / 2), \sprintf('créneaux de 2 h : %d pour %d d’une heure', \count($twoHours), $hourly));
 
         // Congé sur la semaine prochaine (lundi → dimanche).
         $monday = new \DateTimeImmutable('monday next week', new \DateTimeZone('Europe/Paris'));
@@ -76,7 +82,7 @@ final class AgendaTest extends KernelTestCase
         } catch (AgendaRuleViolation) {
         }
         $this->dossierDispatch(new RemoveAbsence(self::DOSSIER_USER, self::ABSENCE));
-        self::assertCount(intdiv($hourly, 2), $this->slots());
+        self::assertCount(\count($twoHours), $this->slots(), 'congé retiré : les créneaux de 2 h reviennent tous');
 
         $this->dossierDispatch(new PauseAvailability(self::DOSSIER_USER, true));
         $store = self::getContainer()->get(AgendaStore::class);

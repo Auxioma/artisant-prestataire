@@ -1,4 +1,4 @@
-/* TM / Header (Figma 64:168 / 65:48, CDC §3.1) : 80 px, collant, 64 px au défilement ; burger sous 1024 px. */
+/* TM / Header (Figma 64:168 / 65:48, CDC §3.1) : 80 px, collant, 64 px au défilement ; burger sous 1280 px (portables à 125 % ou 150 % : le menu complet et les actions des espaces ne tiennent pas en dessous). */
 @layer components {
     .tm-header {
         position: sticky;
@@ -21,16 +21,25 @@
         transition: height var(--duration-base) var(--easing-standard);
     }
 
-    @media (min-width: 1024px) {
+    @media (min-width: 1280px) {
         .tm-header__inner { height: 80px; gap: var(--space-8); padding-inline: var(--container-gutter); }
         .tm-header.is-scrolled .tm-header__inner { height: 64px; }
+    }
+
+    /* 1280–1439 px (portables) : en-tête resserré pour que le menu et les actions des espaces tiennent sur une ligne. */
+    @media (min-width: 1280px) and (max-width: 1439px) {
+        .tm-header__inner { gap: var(--space-4); }
+        .tm-header__logo .tm-logo__img { width: 160px; }
+        .tm-header__menu { gap: var(--space-3); }
+        .tm-header__actions { gap: var(--space-2); }
+        .tm-header__actions .tm-button { padding-inline: var(--space-3); }
     }
 
     .tm-logo { display: inline-flex; flex: none; }
     .tm-logo__img { width: 188px; height: auto; }
     .tm-logo:focus-visible { border-radius: var(--radius-sm); }
 
-    @media (max-width: 1023px) {
+    @media (max-width: 1279px) {
         .tm-header__logo .tm-logo__img { width: 160px; }
     }
     /* RGAA 10.11 : à 320 px, logo réduit pour que l'en-tête (logo, Aide, Quitter) tienne sans défilement horizontal. */
@@ -74,7 +83,7 @@
     .tm-header .tm-header__desktop-only { display: none; }
     .tm-header__help { display: inline-flex; align-items: center; gap: 6px; font: var(--type-nav); color: var(--color-link); text-decoration: none; }
 
-    @media (min-width: 1024px) {
+    @media (min-width: 1280px) {
         .tm-header__nav { display: block; }
         .tm-header .tm-header__desktop-only { display: inline-flex; }
         .tm-header .tm-header__mobile-only { display: none; }
