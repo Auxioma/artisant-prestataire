@@ -9,7 +9,7 @@
 {% set compact = compact ?? false %}
 {% set label_class = compact ? 'tm-home-search__label tm-visually-hidden' : 'tm-home-search__label' %}
 {% set job_field %}
-    <div class="tm-home-search__field tm-home-search__field--job" data-controller="autocomplete job-chips" data-action="autocomplete:selected->job-chips#add" data-autocomplete-url-value="{{ path('search_autocomplete') }}" data-autocomplete-scope-value="metier">
+    <div class="tm-home-search__field tm-home-search__field--job" data-controller="autocomplete job-chips" data-action="autocomplete:selected->job-chips#pick" data-autocomplete-url-value="{{ path('search_autocomplete') }}" data-autocomplete-scope-value="metier">
         <twig:Icon name="{{ job_icon ?? 'wrench' }}" class="tm-home-search__icon" />
         <label class="{{ label_class }}" for="{{ prefix }}_job">{{ job_label }}</label>
         <input class="tm-home-search__input" id="{{ prefix }}_job" type="text" placeholder="{{ job_example ?? '' }}" autocomplete="off" maxlength="100" data-autocomplete-target="input" data-job-chips-target="input" data-action="input->autocomplete#suggest">

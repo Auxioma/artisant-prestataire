@@ -14,7 +14,7 @@
         <div class="tm-container">
             <twig:Breadcrumb :items="[{label: 'Accueil', href: tm_path('public_home')}]|merge(job ? [{label: job.categoryName, href: tm_path('catalog_category', {slug: job.categorySlug})}] : [])|merge([{label: place ? place.name : 'Recherche'}])" />
             <form method="get" action="{{ path('public_search') }}" class="tm-search__bar" role="search" data-turbo="false">
-                <div class="tm-search__field" data-controller="autocomplete job-chips" data-action="autocomplete:selected->job-chips#add" data-autocomplete-url-value="{{ path('search_autocomplete') }}" data-autocomplete-scope-value="metier">
+                <div class="tm-search__field" data-controller="autocomplete job-chips" data-action="autocomplete:selected->job-chips#pick" data-autocomplete-url-value="{{ path('search_autocomplete') }}" data-autocomplete-scope-value="metier">
                     <label class="tm-search__label" for="search_job">Métier</label>
                     <input class="tm-search__input" id="search_job" type="text" placeholder="Plombier, électricien…" autocomplete="off" maxlength="80" data-autocomplete-target="input" data-job-chips-target="input" data-action="input->autocomplete#suggest">
                     <input type="hidden" name="metier" data-autocomplete-target="value" data-job-chips-target="value">

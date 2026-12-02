@@ -30,7 +30,7 @@ export default class extends Controller {
         this.inputTarget.removeEventListener('keydown', this.onKeydown);
     }
 
-    add(event) {
+    pick(event) {
         if ('metier' !== event.detail?.scope) {
             return;
         }
