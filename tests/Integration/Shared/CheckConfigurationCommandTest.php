@@ -18,7 +18,7 @@ final class CheckConfigurationCommandTest extends KernelTestCase
         $output = $tester->getDisplay();
 
         self::assertMatchesRegularExpression('/Captcha \(TURNSTILE_\*\)\s+À CORRIGER — .*clé de test Cloudflare/', $output, 'clés de test : le captcha laisse tout passer');
-        self::assertMatchesRegularExpression('/Stockage S3, quarantaine \(S3_\*\)\s+OK/', $output);
+        self::assertMatchesRegularExpression('/Stockage fichiers, quarantaine\s+OK/', $output);
         foreach (['TURNSTILE_SECRET_KEY', 'STORAGE_KEKS', 'MAILER_DSN'] as $secret) {
             $value = $_SERVER[$secret] ?? $_ENV[$secret] ?? '';
             if (\is_string($value) && \strlen($value) > 8) {

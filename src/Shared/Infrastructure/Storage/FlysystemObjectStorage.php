@@ -11,7 +11,7 @@ use League\Flysystem\FilesystemOperator;
 use League\Flysystem\UnableToDeleteFile;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 
-/** Deux espaces Flysystem privés (buckets S3 distincts en production, mémoire en test). */
+/** Deux espaces Flysystem privés (dossiers distincts sur le disque du serveur, mémoire en test). */
 final readonly class FlysystemObjectStorage implements ObjectStorage
 {
     public function __construct(

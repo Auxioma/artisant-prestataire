@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Shared\Application\Storage\Port;
 
-/** Stockage objet privé (S3) ; les flux sont des ressources PHP lisibles. */
+/** Stockage privé des fichiers (disque du serveur, hors racine web) ; les flux sont des ressources PHP lisibles. */
 interface ObjectStorage
 {
     /** @param resource $stream */

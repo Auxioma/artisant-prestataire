@@ -1,4 +1,4 @@
-# Tests : stockage en mémoire (aucune dépendance à S3).
+# Tests : stockage en mémoire (aucune écriture sur le disque).
 flysystem:
     storages:
         quarantine.storage:

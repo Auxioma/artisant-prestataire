@@ -16,7 +16,7 @@ use App\Shared\Domain\Time\Clock;
 
 /**
  * Destruction définitive (Q16 : pièce d'identité après décision ; durées de conservation RGPD). Pour un fichier
- * chiffré, l'effacement de la clé enveloppée rend toute copie résiduelle (sauvegardes S3) illisible.
+ * chiffré, l'effacement de la clé enveloppée rend toute copie résiduelle (sauvegardes) illisible.
  */
 final readonly class FileShredder
 {

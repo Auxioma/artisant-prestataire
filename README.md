@@ -13,8 +13,8 @@ docker compose exec php bin/console app:settings:sync      # paramètres adminis
 open http://localhost:8090/healthz
 ```
 
-Services de développement : Mailpit http://localhost:8025 · Meilisearch http://localhost:7700 · S3 (SeaweedFS) http://localhost:8333 · PostgreSQL `127.0.0.1:5434`.
-Les ports se changent via les variables `TM_HTTP_PORT`, `TM_DB_PORT`, `TM_REDIS_PORT`, `TM_MEILI_PORT`, `TM_MAILPIT_PORT` et `TM_S3_PORT`, à placer dans `.env.local` ou dans l'environnement. Les images sont multi-architecture (Apple Silicon compris).
+Services de développement : Mailpit http://localhost:8025 · Meilisearch http://localhost:7700 · PostgreSQL `127.0.0.1:5434`.
+Les ports se changent via les variables `TM_HTTP_PORT`, `TM_DB_PORT`, `TM_REDIS_PORT`, `TM_MEILI_PORT` et `TM_MAILPIT_PORT`, à placer dans `.env.local` ou dans l'environnement. Les images sont multi-architecture (Apple Silicon compris).
 
 ## Installation sans Docker (serveur)
 
@@ -82,7 +82,7 @@ Contenus par défaut : `config/notification/defaults/<code>.{subject,preheader,h
 ## Stockage de fichiers
 
 ```bash
-docker compose exec php bin/console app:storage:setup   # crée les buckets privés (SeaweedFS en dev)
+docker compose exec php bin/console app:storage:setup   # prépare le stockage privé des fichiers (var/storage)
 ```
 
 Tout fichier passe par `FileUploader` (contrôle, ré-encodage, quarantaine), puis par l'analyse ClamAV dans le worker, avant d'être disponible. Les justificatifs sont chiffrés avec la clé maîtresse `STORAGE_KEKS`. La valeur de `.env` est une clé nulle de développement, refusée en production. Pour générer une vraie clé : `php -r 'echo "k1:".base64_encode(random_bytes(32));'`, puis `bin/console secrets:set STORAGE_KEKS` et `STORAGE_KEK_CURRENT=k1`. Pour une rotation, ajouter `;k2:…` et passer `STORAGE_KEK_CURRENT` à `k2` : les anciens fichiers restent lisibles.

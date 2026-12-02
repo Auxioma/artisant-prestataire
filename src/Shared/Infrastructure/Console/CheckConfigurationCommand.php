@@ -26,7 +26,7 @@ use Symfony\Component\Mime\Address;
  * Contrôle de la configuration de production, lisible dans un journal public (workflow « Diagnostic serveur ») : états
  * seulement (OK / À CORRIGER), jamais une valeur, une clé ni un DSN. Les contrôles réels (chiffrement, transport e-mail)
  * sont ceux qui, mal configurés, provoquent une erreur 500 : étape 4 du tunnel (adresse chiffrée), formulaire de contact
- * (accusé de réception envoyé pendant la requête), captcha (clés de test qui laissent tout passer), étape 3 (photos : stockage S3, antivirus, file de messages et workers).
+ * (accusé de réception envoyé pendant la requête), captcha (clés de test qui laissent tout passer), étape 3 (photos : stockage des fichiers, antivirus, file de messages et workers).
  */
 #[AsCommand(name: 'app:config:check', description: 'Vérifie la configuration (clé de chiffrement, e-mail, envoi de fichiers) sans afficher de valeur')]
 final class CheckConfigurationCommand extends Command
@@ -52,6 +52,10 @@ final class CheckConfigurationCommand extends Command
         private readonly string $turnstileSiteKey,
         #[Autowire('%env(TURNSTILE_SECRET_KEY)%')]
         private readonly string $turnstileSecret,
+        #[Autowire('%app.storage_dir%')]
+        private readonly string $storageDir,
+        #[Autowire('%kernel.project_dir%/public')]
+        private readonly string $publicDir,
     ) {
         parent::__construct();
     }
@@ -82,8 +86,8 @@ final class CheckConfigurationCommand extends Command
                 }
             },
             // Étape 3 : chaque fichier déposé est écrit en quarantaine, analysé par un worker, puis rangé en documents.
-            'Stockage S3, quarantaine (S3_*)' => fn () => $this->probeStorage(StorageZone::Quarantine),
-            'Stockage S3, documents (S3_*)' => fn () => $this->probeStorage(StorageZone::Documents),
+            'Stockage fichiers, quarantaine' => fn () => $this->probeStorage(StorageZone::Quarantine),
+            'Stockage fichiers, documents' => fn () => $this->probeStorage(StorageZone::Documents),
             'Antivirus (CLAMAV_DSN)' => function (): void {
                 $stream = fopen('php://memory', 'w+');
                 \assert(false !== $stream);
@@ -126,6 +130,12 @@ final class CheckConfigurationCommand extends Command
     /** Écrit, relit puis supprime un petit objet témoin dans la zone. */
     private function probeStorage(StorageZone $zone): void
     {
+        // Jamais sous public/ : les fichiers seraient servis tels quels par le serveur web.
+        $public = realpath($this->publicDir);
+        $dir = realpath($this->storageDir) ?: $this->storageDir;
+        if (false !== $public && ($dir === $public || str_starts_with($dir, $public.\DIRECTORY_SEPARATOR))) {
+            throw new \RuntimeException('STORAGE_DIR est dans public/ : déplacez-le hors de la racine web.');
+        }
         $key = $this->ids->next(); // les clés de stockage sont des UUID
         $stream = fopen('php://memory', 'w+');
         \assert(false !== $stream);
