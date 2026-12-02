@@ -69,7 +69,7 @@
                 <ul class="tm-availability__list">
                     {% for c in cards %}
                         {% set a = c.artisan %}
-                        {% set main_job = job_names[a.mainJobId] ?? (a.jobIds|map(id => job_names[id] ?? null)|filter(n => n)|first) %}
+                        {% set main_job = (job_names[a.mainJobId] ?? (a.jobIds|map(id => (job_names[id] ?? null))|filter(n => n)|first)) %}
                         <li class="tm-availability__card">
                             <span class="tm-availability__photo">
                                 {% if a.coverPhotoId %}<img src="{{ path('public_portfolio_photo', {id: a.profileId, photo: a.coverPhotoId}) }}" alt="" width="96" height="96" loading="lazy">

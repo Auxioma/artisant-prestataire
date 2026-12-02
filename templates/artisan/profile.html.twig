@@ -15,7 +15,7 @@
 {% set revealed = app.flashes('artisan_phone')|first %}
 {% set cover = null %}{% for project in p.portfolio %}{% if not cover and project.photos is not empty %}{% set cover = path('public_portfolio_photo', {id: p.profileId, photo: (project.photos|first).id}) %}{% endif %}{% endfor %}
 {% set short_checks = {'SIRET actif au répertoire Sirene': 'SIRET', 'Pièce d’identité du dirigeant': 'identité du dirigeant', 'Extrait Kbis ou avis de situation INSEE': 'Kbis', 'Attestation d’assurance décennale': 'assurance décennale', 'Attestation d’assurance RC Professionnelle': 'assurance RC Pro'} %}
-{% set checks = p.verifiedChecks|map(c => short_checks[c] ?? c|lower) %}
+{% set checks = p.verifiedChecks|map(c => (short_checks[c] ?? (c|lower))) %}
 {% set day_short = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'] %}
 {% set day_long = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'] %}
 {% set months = ['', 'janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'] %}
