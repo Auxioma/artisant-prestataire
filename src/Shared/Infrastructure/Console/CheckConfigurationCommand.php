@@ -113,16 +113,22 @@ final class CheckConfigurationCommand extends Command
             'Fichiers récents lisibles' => function (): void {
                 $ids = $this->connection->fetchFirstColumn("SELECT id FROM shared.stored_file WHERE status = 'available' ORDER BY created_at DESC LIMIT 20");
                 $missing = 0;
+                $reason = '';
                 foreach ($ids as $id) {
                     try {
                         $stream = $this->storage->read(StorageZone::Documents, DbalValue::string($id));
                         fclose($stream);
-                    } catch (StoredFileNotFound) {
+                    } catch (StoredFileNotFound $e) {
                         ++$missing;
+                        $reason = '' !== $reason ? $reason : (string) $e->getPrevious()?->getMessage();
                     }
                 }
                 if ($missing > 0) {
-                    throw new \RuntimeException(\sprintf('%d fichier(s) récent(s) sur %d absents de STORAGE_DIR : workers à redémarrer (messenger:stop-workers) et fichiers à replacer.', $missing, \count($ids)));
+                    // « Permission denied » : fichiers rangés par un worker lancé sous un autre utilisateur (root).
+                    $hint = str_contains($reason, 'ermission')
+                        ? 'fichiers illisibles par cet utilisateur : workers lancés sous un autre compte (root ?), propriétaire à rétablir (chown)'
+                        : 'workers à redémarrer (messenger:stop-workers) et fichiers à replacer';
+                    throw new \RuntimeException(\sprintf('%d fichier(s) récent(s) sur %d illisibles dans STORAGE_DIR : %s.', $missing, \count($ids), $hint));
                 }
             },
             'Antivirus (CLAMAV_DSN)' => function (): void {
