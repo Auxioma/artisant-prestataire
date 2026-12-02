@@ -57,6 +57,38 @@ final class TurnstileHumanVerificationTest extends TestCase
         self::assertFalse($verifier->verify(str_repeat('a', 2049)));
         self::assertSame(0, $client->getRequestsCount());
         self::assertTrue($verifier->verify('jeton', 'pas-une-ip'));
+        // Derrière un proxy non déclaré : l'adresse du proxy n'est pas celle du visiteur, elle n'est pas transmise.
+        self::assertTrue($verifier->verify('jeton', '127.0.0.1'));
+        self::assertTrue($verifier->verify('jeton', '10.0.0.5'));
+    }
+
+    public function testEveryRefusalIsLoggedWithCloudflareReasonButNeverTheToken(): void
+    {
+        $logger = new class extends \Psr\Log\AbstractLogger {
+            /** @var list<array{string, array<mixed>}> */
+            public array $records = [];
+
+            public function log($level, \Stringable|string $message, array $context = []): void
+            {
+                $this->records[] = [(string) $message, $context];
+            }
+        };
+        $client = new MockHttpClient([
+            new MockResponse('{"success":false,"error-codes":["invalid-input-response"],"hostname":"trouvemoi.pro"}'),
+            new MockResponse('{"success":true,"error-codes":[],"action":"contact"}'),
+        ]);
+        $verifier = new TurnstileHumanVerification($client, 'secret-de-test', $logger);
+
+        self::assertFalse($verifier->verify(''));
+        self::assertFalse($verifier->verify('jeton-secret', null, 'request'));
+        self::assertFalse($verifier->verify('jeton-secret', null, 'request'));
+
+        self::assertCount(3, $logger->records);
+        self::assertStringContainsString('jeton absent', $logger->records[0][0]);
+        self::assertSame(['invalid-input-response'], $logger->records[1][1]['errors']);
+        self::assertSame('trouvemoi.pro', $logger->records[1][1]['hostname']);
+        self::assertSame('contact', $logger->records[2][1]['action']);
+        self::assertStringNotContainsString('jeton-secret', serialize($logger->records));
     }
 
     public function testProviderErrorsAreNotTreatedAsVisitorFailures(): void
