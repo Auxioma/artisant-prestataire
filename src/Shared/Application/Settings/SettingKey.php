@@ -306,7 +306,7 @@ enum SettingKey: string
             self::AuthEmailResendCooldownSec => $d(T::Integer, 60, 'Délai minimal entre deux envois du lien de vérification (s) — CDC A02', 30, 3600, proposed: true),
             self::AuthEmailVerificationTtlHours => $d(T::Integer, 24, 'Validité du lien de vérification d’e-mail (h) — CDC A02', 1, 72, proposed: true),
             self::AuthPro2faEnabled => $d(T::Boolean, false, '2FA pour les artisans (V2)', proposed: true),
-            self::AdminIdleTimeoutMin => $d(T::Integer, 15, 'Déconnexion admin après inactivité (min)', 5, 60, proposed: true),
+            self::AdminIdleTimeoutMin => $d(T::Integer, 60, 'Déconnexion admin après inactivité (min)', 5, 240, proposed: true),
             self::AdminInvitationTtlHours => $d(T::Integer, 72, 'Validité d’une invitation administrateur (h)', 1, 168, proposed: true),
             self::AdminIpAllowlist => $d(T::StringList, [], 'Adresses IP / plages CIDR autorisées au back-office (vide = toutes)', proposed: true),
             self::AdminReauthMaxAgeMin => $d(T::Integer, 5, 'Ancienneté maximale de ré-authentification (min)', 1, 15, proposed: true),

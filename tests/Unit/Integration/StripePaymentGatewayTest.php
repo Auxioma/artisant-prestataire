@@ -74,6 +74,19 @@ final class StripePaymentGatewayTest extends TestCase
         self::assertSame('https://api.stripe.com/v1/products/prod_FICTIF1', $this->requests[0]['url']);
         parse_str($this->requests[0]['body'], $body);
         self::assertSame(['Pro', 'false'], [$body['name'] ?? null, $body['active'] ?? null]);
+        self::assertArrayNotHasKey('description', $body, 'Stripe refuse une description vide : champ non envoyé');
+    }
+
+    public function testBlankDescriptionIsNotSentButARealOneIs(): void
+    {
+        $gateway = $this->gateway([new MockResponse('{"id":"prod_FICTIF1","object":"product"}'), new MockResponse('{"id":"prod_FICTIF1","object":"product"}')]);
+        $gateway->saveProduct('prod_FICTIF1', 'Pro', '  ', true, [], 'cle-fictive-5');
+        $gateway->saveProduct('prod_FICTIF1', 'Pro', 'Formule pro', true, [], 'cle-fictive-6');
+
+        parse_str($this->requests[0]['body'], $blank);
+        parse_str($this->requests[1]['body'], $real);
+        self::assertArrayNotHasKey('description', $blank);
+        self::assertSame('Formule pro', $real['description'] ?? null);
     }
 
     public function testStripeRefusalBecomesExternalServiceUnavailable(): void
