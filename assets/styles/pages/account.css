@@ -37,6 +37,8 @@
     /* Onglets */
     .tm-account__tabs { position: relative; display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
     .tm-account__tabs > * { display: inline-flex; flex: 1 0 auto; align-items: center; justify-content: center; gap: 8px; padding: 9px 18px; border: 1px solid var(--tm-line); border-radius: var(--radius-pill); background: var(--color-surface); color: var(--tm-navy); font-size: 14px; font-weight: var(--font-weight-medium); text-decoration: none; white-space: nowrap; }
+    /* Écran d'ordinateur : tous les onglets visibles (retour à la ligne) au lieu d'un dernier onglet coupé. */
+    @media (min-width: 1024px) { .tm-account__tabs { flex-wrap: wrap; overflow-x: visible; } }
     .tm-account__tabs [aria-current="page"] { border-color: var(--tm-blue); background: var(--tm-blue); color: var(--tm-white); }
     .tm-account__tabs [aria-disabled="true"] { color: var(--tm-muted); }
     .tm-account__tabs a:focus-visible { outline: none; box-shadow: var(--focus-ring); }

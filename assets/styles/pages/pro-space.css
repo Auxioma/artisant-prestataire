@@ -130,12 +130,16 @@
     .tm-pro-state.is-todo { background: var(--color-warning-bg); color: var(--color-warning-text); }
     .tm-pro-state.is-muted { background: var(--color-surface-alt); color: var(--color-text-muted); border: 1px solid var(--tm-line); }
     .tm-pro-request__actions { grid-column: 1 / -1; display: grid; gap: 5px; align-content: center; }
-    .tm-pro-request__actions .tm-button { width: 100%; min-height: 32px; height: 32px; font-size: 12px; }
+    .tm-pro-request__actions { min-width: 0; }
+    .tm-pro-request__actions .tm-button { width: 100%; min-width: 0; min-height: 32px; height: auto; padding-inline: var(--space-2); font-size: 12px; white-space: normal; text-align: center; }
     .tm-pro-ignore summary { list-style: none; cursor: pointer; }
     .tm-pro-ignore summary::-webkit-details-marker { display: none; }
     .tm-pro-ignore form { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
 
-    @media (min-width: 768px) {
+    /* Disposition en colonnes selon la largeur réelle de la liste (et non de l'écran) : sur un portable, avec le menu
+       latéral, la colonne « description » n'était plus large que de quelques mots. */
+    .tm-pro-request-list { container-type: inline-size; }
+    @container (min-width: 820px) {
         .tm-pro-request { grid-template-columns: 96px 172px minmax(0, 1fr) 122px 156px; align-items: center; }
         .tm-pro-request__who { grid-column: 2; }
         .tm-pro-request__what { grid-column: 3; grid-row: 1; padding-left: 10px; border-left: 1px solid var(--tm-line); }
@@ -168,7 +172,7 @@
     .tm-pro-shortcuts ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
     .tm-pro-shortcuts a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 10px; background: var(--tm-orange-soft); color: var(--tm-navy); font-size: 12px; line-height: 16px; font-weight: var(--font-weight-semibold); text-decoration: none; }
     .tm-pro-shortcuts a svg { color: var(--tm-orange); }
-    @media (min-width: 768px) {
+    @container (min-width: 760px) {
         .tm-pro-quote { grid-template-columns: 96px 180px minmax(0, 1fr) 156px; }
         .tm-pro-quote .tm-pro-request__actions { grid-column: 4; }
     }
@@ -245,7 +249,8 @@
     .tm-pro-tip { display: flex; gap: 10px; align-items: center; }
     .tm-pro-tip p { margin: 0; font-size: 13px; line-height: 18px; color: var(--tm-ink); }
 
-    @media (min-width: 1280px) {
+    /* Synthèse à droite seulement sur grand écran ; en dessous, elle passe sous la liste (largeur laissée aux cartes). */
+    @media (min-width: 1440px) {
         .tm-pro-requests { grid-template-columns: minmax(0, 838px) 290px; gap: var(--space-4); }
     }
 
