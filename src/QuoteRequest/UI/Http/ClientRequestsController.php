@@ -31,6 +31,7 @@ use App\Shared\Application\Security\CurrentUser;
 use App\Shared\Application\Storage\FileReader;
 use App\Shared\Application\Storage\StoredFileNotFound;
 use App\Shared\Domain\Identifier\IdGenerator;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -63,7 +64,7 @@ final class ClientRequestsController extends AbstractController
             'statut' => \array_key_exists($q->getString('statut'), ClientRequests::GROUPS) ? $q->getString('statut') : '',
             'date' => \array_key_exists($q->getString('date'), ClientRequests::PERIODS) ? $q->getString('date') : '',
         ];
-        $page = $this->queries->ask(new ClientRequests($this->userId(), '' === $filters['statut'] ? null : $filters['statut'], $filters['q'], '' === $filters['date'] ? null : (int) $filters['date'], max(1, $q->getInt('page', 1)), self::PER_PAGE));
+        $page = $this->queries->ask(new ClientRequests($this->userId(), '' === $filters['statut'] ? null : $filters['statut'], $filters['q'], '' === $filters['date'] ? null : (int) $filters['date'], max(1, RequestValue::int($q, 'page', 1)), self::PER_PAGE));
         \assert($page instanceof ClientRequestPage);
 
         return $this->render('client/requests/index.html.twig', [

@@ -169,6 +169,26 @@
         transform: none;
     }
 
+    /* Champ fichier masqué derrière un libellé (photo, logo, pièces) : il reste masqué même au focus. Révélé au
+       clic, le contrôle natif « Choisir un fichier » décalait la mise en page sous le pointeur. */
+    /* Déconnexion (formulaire POST à la place d'un lien) : le bouton garde l'allure du lien qu'il remplace. :where()
+       = spécificité nulle, les classes du composant (menu, espace client…) l'emportent. */
+    .tm-logout-form { display: contents; }
+    :where(.tm-logout-form) .tm-link-button { color: var(--color-link); text-decoration: underline; }
+    :where(.tm-logout-form > button) { appearance: none; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
+
+    input[type="file"].tm-visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+        border: 0;
+    }
+
     .tm-visually-hidden:not(:focus):not(:active) {
         position: absolute;
         width: 1px;

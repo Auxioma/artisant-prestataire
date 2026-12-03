@@ -195,6 +195,8 @@
     .tm-rdv-track__steps .is-current { color: var(--tm-navy); font-weight: var(--font-weight-semibold); }
     .tm-rdv-track__steps .is-current span { background: var(--tm-orange); color: var(--tm-navy); }
     .tm-rdv-track__when { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; color: var(--tm-navy); }
+    .tm-rdv-track__review { display: grid; gap: 10px; justify-items: start; padding: 14px 16px; border-radius: var(--radius-card); background: var(--color-surface-section); }
+    .tm-rdv-track__review p { margin: 0; color: var(--tm-navy); }
     @media (min-width: 900px) {
         .tm-rdv__card { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; align-items: center; }
         .tm-rdv__buttons, .tm-rdv__card .tm-rdv-actions, .tm-rdv__reason { grid-column: 1 / -1; }

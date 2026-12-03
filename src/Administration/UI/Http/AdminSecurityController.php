@@ -35,7 +35,7 @@ final class AdminSecurityController extends AbstractController
         ], new Response(status: null === $error ? Response::HTTP_OK : Response::HTTP_UNAUTHORIZED));
     }
 
-    #[Route('/admin/deconnexion', name: 'admin_logout', methods: ['GET'])]
+    #[Route('/admin/deconnexion', name: 'admin_logout', methods: ['GET', 'POST'])]
     public function logout(): never
     {
         throw new \LogicException('Interceptée par le pare-feu admin.');

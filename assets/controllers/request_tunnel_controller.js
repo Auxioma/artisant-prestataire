@@ -354,7 +354,7 @@ export default class extends Controller {
     /* Vignette rattachée au fichier enregistré : lien vers la photo entière, retrait et remplacement. */
     attachTile(tile, stored) {
         tile.dataset.fileId = stored.id;
-        tile.querySelector('[data-role=preview]').href = stored.view;
+        tile.querySelector('[data-role=preview]').dataset.view = stored.view;
         tile.querySelector('[data-role=remove]').action = stored.delete;
         tile.querySelector('[data-role=actions]').hidden = false;
         tile.querySelector('[data-role=replace]').hidden = false;
@@ -369,7 +369,12 @@ export default class extends Controller {
         const preview = tile.querySelector('[data-role=preview]');
         const available = stored.status === 'available';
         preview.toggleAttribute('aria-disabled', !available);
-        preview.tabIndex = available ? 0 : -1;
+        // Pas de lien avant la fin de l'analyse : la photo n'est servie qu'une fois déclarée saine (sinon 404).
+        if (available && preview.dataset.view) {
+            preview.href = preview.dataset.view;
+        } else {
+            preview.removeAttribute('href');
+        }
         const image = tile.querySelector('[data-role=image]');
         if (available && stored.image && !image.getAttribute('src')) {
             image.src = stored.thumbnail;

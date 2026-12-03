@@ -15,6 +15,7 @@ use App\Shared\Application\Bus\CommandBus;
 use App\Shared\Application\Bus\QueryBus;
 use App\Shared\Application\Security\CurrentUser;
 use App\Shared\Domain\Identifier\IdGenerator;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
@@ -123,7 +124,7 @@ final class ClientReviewsController extends AbstractController
         $p = $request->request;
         $sub = [];
         foreach (array_keys(ReviewContent::CRITERIA) as $criterion) {
-            $value = $p->getInt('sous_'.$criterion);
+            $value = RequestValue::int($p, 'sous_'.$criterion);
             if ($value > 0) {
                 $sub[$criterion] = $value;
             }
@@ -143,7 +144,7 @@ final class ClientReviewsController extends AbstractController
                 $this->userId(),
                 $reviewId,
                 $requestId,
-                $p->getInt('note'),
+                RequestValue::int($p, 'note'),
                 $sub,
                 $p->getString('titre'),
                 $p->getString('avis'),

@@ -1,0 +1,12 @@
+{#-
+    Déconnexion : formulaire POST, jamais un lien GET. Un lien était préchargé par Turbo au survol (déconnexion en
+    arrière-plan, puis « Invalid CSRF token » au clic) ; un formulaire n'est jamais préchargé ni rejoué. Navigation
+    complète (data-turbo="false") : la page d'arrivée change de mise en page. Jeton sans état (en-tête Origin) : il
+    reste valable même sur une page ouverte depuis longtemps.
+    Paramètres : firewall ('main' | 'admin'), class (classes du bouton), icon (facultatif), label.
+-#}
+{% set admin = (firewall ?? 'main') == 'admin' %}
+<form method="post" action="{{ path(admin ? 'admin_logout' : 'identity_logout') }}" class="tm-logout-form" data-turbo="false">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token(admin ? 'admin_logout' : 'logout') }}">
+    <button type="submit" class="{{ class ?? '' }}">{% if icon ?? null %}<twig:Icon name="{{ icon }}" size="{{ icon_size ?? 'xs' }}" class="tm-icon--inherit" />{% endif %}{{ label ?? 'Se déconnecter' }}</button>
+</form>

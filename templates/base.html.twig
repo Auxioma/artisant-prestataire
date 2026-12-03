@@ -28,7 +28,7 @@
             <div class="tm-impersonation" role="status">
                 <twig:Icon name="eye" size="sm" class="tm-icon--inherit" />
                 <p>Connexion assistée : {{ impersonation.adminName }} agit dans ce compte jusqu’à {{ impersonation.expiresAt|date('H:i', 'Europe/Paris') }}. Paiements, abonnement et sécurité du compte sont bloqués ; toutes les actions sont journalisées.</p>
-                <form method="post" action="{{ path('identity_impersonation_end') }}">
+                <form method="post" action="{{ path('identity_impersonation_end') }}" data-turbo="false">{# navigation complète : le retour mène au back-office (autre mise en page, voire autre hôte) #}
                     <input type="hidden" name="_token" value="{{ csrf_token('impersonation_end') }}">
                     <button type="submit" class="tm-impersonation__end">Terminer</button>
                 </form>

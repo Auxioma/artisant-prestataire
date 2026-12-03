@@ -11,6 +11,7 @@ use App\Shared\Application\Bus\CommandBus;
 use App\Shared\Application\Security\CurrentAdministrator;
 use App\Shared\Application\Settings\InvalidSettingValue;
 use App\Shared\Application\Settings\SettingKey;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -56,7 +57,7 @@ final class AdminVatRatesController extends AbstractController
         $adminId = $this->admin->id() ?? throw new AccessDeniedHttpException();
         $rates = $this->rates();
         $default = $this->defaultRate();
-        $original = $request->request->getInt('original', -1);
+        $original = RequestValue::int($request->request, 'original', -1);
         try {
             [$rates, $default, $message] = match ($request->request->getString('action')) {
                 'add' => $this->add($rates, $default, $this->percent($request->request->getString('rate'))),

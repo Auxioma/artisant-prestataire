@@ -44,6 +44,12 @@ final readonly class FileReader
         return $file;
     }
 
+    /** État d'un fichier (suivi de l'analyse antivirus) ; null s'il n'existe pas. Aucune lecture du contenu. */
+    public function status(string $id): ?FileStatus
+    {
+        return $this->files->find($id)?->status;
+    }
+
     /**
      * @throws StoredFileNotFound fichier absent, non disponible ou chiffré (à lire via openForActor)
      */

@@ -120,6 +120,13 @@ final class ClientAppointmentsPageTest extends WebTestCase
         self::assertStringContainsString('La prestation a-t-elle eu lieu ?', $past->filter('.tm-rdv__card')->text());
         $this->client->submit($past->selectButton('Oui, elle a eu lieu')->form());
         self::assertSame('completed', $this->connection->fetchOne('SELECT status FROM request.quote_request WHERE id = :id', ['id' => self::REQUEST]));
+
+        // Prestation confirmée : le suivi mène directement au formulaire d'avis certifié.
+        $track = $this->client->request('GET', '/espace-client/demandes/'.self::REQUEST);
+        self::assertCount(3, $track->filter('.tm-rdv-track__steps .is-done'));
+        $this->client->click($track->filter('.tm-rdv-track__review')->selectLink('Laisser mon avis')->link());
+        self::assertResponseIsSuccessful();
+        self::assertSame('/espace-client/avis/nouveau/'.self::REQUEST, $this->client->getRequest()->getPathInfo());
     }
 
     public function testStrangerCannotBook(): void

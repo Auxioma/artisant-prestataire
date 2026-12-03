@@ -27,6 +27,7 @@ use App\Shared\Application\Security\CurrentAdministrator;
 use App\Shared\Application\Settings\InvalidSettingValue;
 use App\Shared\Application\Settings\SettingKey;
 use App\Shared\Application\Settings\SettingsProvider;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\HttpFoundation\Request;
@@ -272,7 +273,7 @@ final class ModerationController extends AbstractController
                 $this->commands->dispatch(new ChangeSetting($key->value, $terms, $this->adminId(), self::REASON));
             } else {
                 foreach (self::THRESHOLDS as $key) {
-                    $this->commands->dispatch(new ChangeSetting($key->value, $request->request->getInt(str_replace('.', '_', $key->value)), $this->adminId(), self::REASON));
+                    $this->commands->dispatch(new ChangeSetting($key->value, RequestValue::int($request->request, str_replace('.', '_', $key->value)), $this->adminId(), self::REASON));
                 }
             }
             $this->addFlash('success', 'Règles enregistrées : elles s’appliquent sous quelques minutes (cache des paramètres).');

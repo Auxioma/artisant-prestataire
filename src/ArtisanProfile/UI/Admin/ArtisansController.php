@@ -35,6 +35,7 @@ use App\Shared\Application\Identity\AdminChangeUserEmail;
 use App\Shared\Application\Identity\AdminUpdateUserIdentity;
 use App\Shared\Application\Identity\UserPhone;
 use App\Shared\Application\Security\CurrentAdministrator;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -65,7 +66,7 @@ final class ArtisansController extends AbstractController
     public function index(Request $request): Response
     {
         $filters = ['q' => mb_substr(trim($request->query->getString('q')), 0, 100), 'statut' => $request->query->getString('statut')];
-        $page = $this->queries->ask(new ArtisanList($filters['q'], $filters['statut'] ?: null, max(1, $request->query->getInt('page', 1)), self::PER_PAGE));
+        $page = $this->queries->ask(new ArtisanList($filters['q'], $filters['statut'] ?: null, max(1, RequestValue::int($request->query, 'page', 1)), self::PER_PAGE));
         \assert($page instanceof ArtisanListPage);
 
         return $this->render('admin/artisans/list.html.twig', ['page' => $page, 'filters' => $filters]);
@@ -165,7 +166,7 @@ final class ArtisansController extends AbstractController
                     $r->getString('description'),
                     self::strings($r->all('strengths')),
                     self::strings($r->all('languages')),
-                    '' === trim($r->getString('years')) ? null : $r->getInt('years'),
+                    '' === trim($r->getString('years')) ? null : RequestValue::int($r, 'years'),
                     self::strings($r->all('clients')),
                 ), $ip),
                 'services' => new AdminEditArtisan($admin, 'services', new UpdateServices($userId, array_values(array_map(

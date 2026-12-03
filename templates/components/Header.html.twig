@@ -5,8 +5,6 @@
     Les compteurs et crédits sont fournis par l'application (aucune valeur métier dans le gabarit).
 #}
 {% props variant = 'visitor', active = null, accountName = null, unreadMessages = 0, unreadNotifications = 0, credits = null, quitHref = null %}
-{# Lien de déconnexion à jeton CSRF de session : seulement pour un utilisateur connecté (planches de démonstration : '#') #}
-{% set logout_href = app.user ? logout_path('main') : '#' %}
 {# BO10.5 — menus administrables (tm_menu) ; `active` (clé de page) reste reconnu pour les liens historiques #}
 {% set active_paths = {home: tm_path('public_home'), pros: tm_path('search_directory'), how: tm_path('content_how_it_works'), help: tm_path('content_faq')} %}
 {% set current_path = active_paths[active] ?? (app.request ? app.request.pathInfo : null) %}
@@ -122,12 +120,12 @@
                                     <li><a class="tm-dropdown__item" href="{{ item.href }}"><twig:Icon name="{{ item.icon }}" size="xs" class="tm-icon--inherit" />{{ item.label }}</a></li>
                                 {% endfor %}
                             </ul>
-                            <a class="tm-dropdown__item tm-dropdown__item--danger" href="{{ logout_href }}"><twig:Icon name="x" size="xs" class="tm-icon--inherit" />{{ tm_label('header.logout', 'Se déconnecter') }}</a>
+                            {{ include('security/_logout_form.html.twig', {class: 'tm-dropdown__item tm-dropdown__item--danger', icon: 'x', label: tm_label('header.logout', 'Se déconnecter')}) }}
                         </div>
                     </div>
                 {% endif %}
 
-                <a class="tm-icon-link tm-header__mobile-only" href="{{ tm_path('search_results') }}">
+                <a class="tm-icon-link tm-header__mobile-only" href="{{ tm_path('public_search') }}">
                     <twig:Icon name="search" class="tm-icon--inherit" /><span class="tm-visually-hidden">Rechercher un professionnel</span>
                 </a>
                 <button type="button" class="tm-icon-link tm-header__mobile-only" aria-haspopup="dialog" aria-controls="tm-mobile-menu"
@@ -176,7 +174,7 @@
         <div class="tm-mobile-menu__actions">
             {% if connected %}
                 {% if variant == 'client' %}<twig:Button href="{{ tm_path('request_new') }}" block>Déposer une demande</twig:Button>{% endif %}
-                <twig:Button variant="secondary" href="{{ logout_href }}" block>Se déconnecter</twig:Button>
+                {{ include('security/_logout_form.html.twig', {class: 'tm-button tm-button--secondary tm-button--block'}) }}
             {% else %}
                 <twig:Button variant="secondary" href="{{ tm_path('identity_login') }}" block>Se connecter</twig:Button>
                 <twig:Button href="{{ tm_path('identity_register_choice') }}" block>Créer mon compte</twig:Button>

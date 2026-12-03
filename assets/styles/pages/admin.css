@@ -196,24 +196,6 @@
 
     .tm-admin-role--super_admin { background: var(--tm-navy); color: var(--color-text-inverse); }
 
-    .tm-admin-actions { position: relative; }
-    .tm-admin-actions > summary { min-height: var(--control-height); display: inline-flex; align-items: center; cursor: pointer; color: var(--color-link); font: var(--type-label); }
-
-    .tm-admin-actions__menu {
-        position: absolute;
-        right: 0;
-        z-index: var(--z-dropdown);
-        display: grid;
-        gap: var(--space-3);
-        min-width: 280px;
-        padding: var(--space-4);
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-md);
-        background: var(--color-surface);
-        box-shadow: var(--shadow-overlay);
-    }
-
-    .tm-admin-inline { display: grid; gap: var(--space-2); }
     .tm-admin-danger { color: var(--color-danger-text); }
     .tm-admin-invite { display: grid; gap: var(--space-3); align-items: end; }
 
@@ -845,4 +827,12 @@
     .tm-admin-section { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
     .tm-admin-section:first-of-type { margin-top: var(--space-3); padding-top: 0; border-top: 0; }
     @media (max-width: 40rem) { .tm-admin-edit--inline { grid-template-columns: 1fr; } }
+}
+
+/* Équipe et rôles : gestion d'un administrateur dans une fenêtre modale. */
+@layer components {
+    .tm-team-modal .tm-modal__content { display: grid; gap: var(--space-4); text-align: left; }
+    .tm-team-modal__role { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+    .tm-team-modal__role .tm-field { flex: 1 1 14rem; }
+    .tm-team-modal__status { display: flex; flex-wrap: wrap; gap: var(--space-3); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
 }

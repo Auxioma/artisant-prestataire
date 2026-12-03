@@ -55,6 +55,7 @@
     {% if tm_route_exists('client_appointments') %}
         {% set a = appointment %}
         {% set step = {proposed: 1, confirmed: 2, completed: 3}[a.status ?? ''] ?? 0 %}
+        {% set step = review and review.state == 'given' ? 4 : step %}
         <section class="tm-accepted__card tm-rdv-track" aria-labelledby="rdv-title">
             <h2 id="rdv-title">Suivi du rendez-vous</h2>
             <ol class="tm-rdv-track__steps">
@@ -67,9 +68,24 @@
             {% elseif a and a.status in ['cancelled', 'expired'] %}
                 <p class="tm-rdv-track__when">Dernier rendez-vous {{ a.status == 'cancelled' ? 'annulé' : 'non confirmé à temps' }}{% if a.cancelReason %} ({{ a.cancelReason }}){% endif %} : proposez un nouveau créneau.</p>
             {% elseif a and a.status == 'completed' %}
-                <p class="tm-rdv-track__when">Prestation réalisée le {{ a.startsAt|date('d/m/Y', 'Europe/Paris') }}. Vous pourrez bientôt laisser un avis certifié.</p>
+                <p class="tm-rdv-track__when">Prestation réalisée le {{ a.startsAt|date('d/m/Y', 'Europe/Paris') }}.</p>
             {% endif %}
-            <p class="tm-caption">Créneau verrouillé {{ tm_setting_int('appointments.hold_hours') }} h en attente de confirmation (RG-073). Après la date : « La prestation a-t-elle eu lieu ? » puis invitation à l’avis.</p>
+            {#- Étape 4 : l'avis certifié, ouvert dès la date de la prestation (mêmes règles que « Mes avis »). -#}
+            {% if review and review.state == 'open' %}
+                <div class="tm-rdv-track__review">
+                    <p>Comment s’est passée la prestation ? Votre avis certifié aide les autres clients et {{ retained.artisanName }}{{ review.closes ? ' — possible jusqu’au ' ~ review.closes|date('d/m/Y', 'Europe/Paris') }}.</p>
+                    <twig:Button href="{{ path('client_review_new', {demande: view.requestId}) }}" icon="star" iconPosition="start">Laisser mon avis</twig:Button>
+                </div>
+            {% elseif review and review.state == 'given' %}
+                <p class="tm-rdv-track__when">Merci, votre avis est enregistré. <a href="{{ path('client_review_edit', {id: review.reviewId}) }}">Voir ou modifier mon avis</a></p>
+            {% elseif review and review.state == 'upcoming' %}
+                <p class="tm-caption">Vous pourrez laisser un avis certifié à partir du {{ review.opens|date('d/m/Y', 'Europe/Paris') }}.</p>
+            {% elseif review and review.state == 'closed' %}
+                <p class="tm-caption">Le délai pour laisser un avis sur cette prestation est dépassé.</p>
+            {% endif %}
+            {% if not a or a.status != 'completed' %}
+                <p class="tm-caption">Créneau réservé {{ tm_setting_int('appointments.hold_hours') }} h en attente de confirmation. Après la date du rendez-vous, vous pourrez laisser un avis certifié.</p>
+            {% endif %}
             {% if a and a.isActive() %}
                 {{ include('appointments/_actions.html.twig', {appointment: a, party: 'client', space: 'client', retour: app.request.requestUri}) }}
             {% elseif not a or a.status in ['cancelled', 'expired'] %}

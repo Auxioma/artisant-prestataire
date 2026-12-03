@@ -24,6 +24,7 @@ use App\Shared\Application\Bus\QueryBus;
 use App\Shared\Application\Security\CurrentAdministrator;
 use App\Shared\Application\Settings\SettingKey;
 use App\Shared\Application\Settings\SettingsProvider;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -57,7 +58,7 @@ final class RequestsAdminController extends AbstractController
     public function index(Request $request): Response
     {
         $filters = $this->filters($request);
-        $page = $this->queries->ask($this->query($filters, max(1, $request->query->getInt('page', 1))));
+        $page = $this->queries->ask($this->query($filters, max(1, RequestValue::int($request->query, 'page', 1))));
         \assert($page instanceof AdminRequestPage);
         $selected = $request->query->getString('demande');
         $record = '' === $selected ? null : $this->queries->ask(new AdminRequestDetail($selected));

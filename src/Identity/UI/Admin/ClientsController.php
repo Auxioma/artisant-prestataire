@@ -26,6 +26,7 @@ use App\Shared\Application\Security\CurrentAdministrator;
 use App\Shared\Application\Settings\SettingKey;
 use App\Shared\Application\Settings\SettingsProvider;
 use App\Shared\Domain\Exception\InvalidValue;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -60,7 +61,7 @@ final class ClientsController extends AbstractController
             'statut' => $request->query->getString('statut'),
             'type' => $request->query->getString('type'),
         ];
-        $page = $this->queries->ask(new ClientList($filters['q'], $filters['statut'] ?: null, $filters['type'] ?: null, max(1, $request->query->getInt('page', 1)), self::PER_PAGE));
+        $page = $this->queries->ask(new ClientList($filters['q'], $filters['statut'] ?: null, $filters['type'] ?: null, max(1, RequestValue::int($request->query, 'page', 1)), self::PER_PAGE));
         \assert($page instanceof ClientListPage);
         $selected = $request->query->getString('client');
         $record = '' === $selected ? null : $this->queries->ask(new ClientRecord($selected));

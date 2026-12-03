@@ -17,6 +17,7 @@ use App\Shared\Application\Bus\CommandBus;
 use App\Shared\Application\Bus\QueryBus;
 use App\Shared\Application\Security\CurrentAdministrator;
 use App\Shared\Domain\Exception\InvalidValue;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -86,9 +87,9 @@ final class CatalogAdminController extends AbstractController
         try {
             $command = match ($action) {
                 'create_category' => new CreateCategory((string) $text('name'), $text('icon') ?? 'briefcase', featured: $in->getBoolean('featured'), actorId: $actor),
-                'save_category' => new UpdateCategory($in->getString('slug'), $text('name'), $text('new_slug'), $text('icon'), $in->getBoolean('active'), $in->getBoolean('featured'), null === $text('position') ? null : $in->getInt('position'), $actor, $in->has('image_media_id') ? $in->getString('image_media_id') : null),
+                'save_category' => new UpdateCategory($in->getString('slug'), $text('name'), $text('new_slug'), $text('icon'), $in->getBoolean('active'), $in->getBoolean('featured'), null === $text('position') ? null : RequestValue::int($in, 'position'), $actor, $in->has('image_media_id') ? $in->getString('image_media_id') : null),
                 'create_job' => new CreateJob($in->getString('category'), (string) $text('name'), synonyms: self::list($in->getString('synonyms')), actorId: $actor),
-                'save_job' => new UpdateJob($in->getString('slug'), $text('name'), $text('new_slug'), $text('category'), self::list($in->getString('synonyms')), null === $text('position') ? null : $in->getInt('position'), $actor),
+                'save_job' => new UpdateJob($in->getString('slug'), $text('name'), $text('new_slug'), $text('category'), self::list($in->getString('synonyms')), null === $text('position') ? null : RequestValue::int($in, 'position'), $actor),
                 'deactivate_job' => new DeactivateJob($in->getString('slug'), $text('replacement'), $actor),
                 'activate_job' => new UpdateJob($in->getString('slug'), actorId: $actor, activate: true),
                 default => new DecideJobProposal($in->getString('id'), (string) $actor, $in->getString('decision'), $text('name'), $text('category'), $text('replacement'), $text('note')),

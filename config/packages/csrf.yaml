@@ -6,8 +6,11 @@ framework:
 
     csrf_protection:
         # Jetons « sans état » (vérification de l'en-tête Origin) : formulaires et connexion (POST).
-        # La déconnexion est un lien GET (en-tête, menu) : jeton lié à la session, transmis dans l'URL par logout_path().
+        # Déconnexion : formulaire POST (templates/security/_logout_form.html.twig), jeton sans état lui aussi — il ne
+        # périme pas avec la session (onglet resté ouvert, session renouvelée à la connexion).
         stateless_token_ids:
             - submit
             - authenticate
+            - logout
+            - admin_logout
             - phone_reveal

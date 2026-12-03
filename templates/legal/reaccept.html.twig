@@ -19,7 +19,7 @@
             <label class="tm-check"><input class="tm-check__input" type="checkbox" name="accept" value="1" required><span>J’ai lu et j’accepte les nouvelles conditions.</span></label>
             <twig:Button type="submit" block>Accepter et continuer</twig:Button>
         </form>
-        <p class="tm-caption"><a href="{{ logout_path('main') }}">Me déconnecter</a></p>
+        <div class="tm-caption">{{ include('security/_logout_form.html.twig', {class: 'tm-link-button', label: 'Me déconnecter'}) }}</div>
     </div>
 </section>
 {% endblock %}

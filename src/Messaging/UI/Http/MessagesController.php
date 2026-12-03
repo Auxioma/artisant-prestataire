@@ -21,6 +21,7 @@ use App\Shared\Application\Security\CurrentUser;
 use App\Shared\Application\Storage\FileReader;
 use App\Shared\Application\Storage\StoredFileNotFound;
 use App\Shared\Domain\Identifier\IdGenerator;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -65,7 +66,7 @@ abstract class MessagesController extends AbstractController
     {
         $userId = $this->userId();
         $filter = $request->query->getString('filtre', 'all');
-        $list = $this->queries->ask(new Conversations($userId, $filter, $request->query->getString('q'), max(1, $request->query->getInt('page', 1))));
+        $list = $this->queries->ask(new Conversations($userId, $filter, $request->query->getString('q'), max(1, RequestValue::int($request->query, 'page', 1))));
         $thread = null;
         if (null !== $conversationId) {
             $thread = $this->queries->ask(new OpenConversation($userId, $conversationId));

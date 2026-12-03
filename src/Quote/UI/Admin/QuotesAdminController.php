@@ -17,6 +17,7 @@ use App\Shared\Application\Bus\QueryBus;
 use App\Shared\Application\Security\CurrentAdministrator;
 use App\Shared\Domain\Audit\AuditRecord;
 use App\Shared\Domain\Identifier\IdGenerator;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -42,7 +43,7 @@ final class QuotesAdminController extends AbstractController
     {
         $q = trim($request->query->getString('q'));
         $status = $request->query->getString('statut');
-        $page = $this->queries->ask(new AdminQuotes('' === $q ? null : mb_substr($q, 0, 80), '' === $status ? null : $status, max(1, $request->query->getInt('page', 1))));
+        $page = $this->queries->ask(new AdminQuotes('' === $q ? null : mb_substr($q, 0, 80), '' === $status ? null : $status, max(1, RequestValue::int($request->query, 'page', 1))));
         $requests = $this->queries->ask(new AdminRequestList(perPage: 1));
         \assert($page instanceof AdminQuotesPage && $requests instanceof AdminRequestPage);
 

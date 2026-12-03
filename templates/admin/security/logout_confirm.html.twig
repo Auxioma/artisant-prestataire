@@ -1,0 +1,8 @@
+{#- Déconnexion du back-office demandée par un ancien lien ou une page périmée : confirmation en un clic, au lieu d'une erreur 403. -#}
+{% extends 'admin/security/_card.html.twig' %}
+{% block title %}Se déconnecter{% endblock %}
+{% block card %}
+    <h1 id="titre" class="tm-card-title">Se déconnecter ?</h1>
+    <p>Confirmez pour fermer votre session d’administration.</p>
+    {{ include('security/_logout_form.html.twig', {firewall: 'admin', class: 'tm-button tm-button--primary tm-button--block', label: 'Me déconnecter'}) }}
+{% endblock %}

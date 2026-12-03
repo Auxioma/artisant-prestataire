@@ -18,23 +18,23 @@
         <div class="tm-callout tm-account__error" role="alert">Vos modifications ne sont pas enregistrées : corrigez le champ signalé.</div>
     {% endif %}
     <section class="tm-account__summary" aria-label="Synthèse du profil">
-        <div class="tm-account__card tm-account__identity">
+        <div class="tm-account__card tm-account__identity" data-controller="avatar" data-avatar-state-url-value="{{ path('client_profile_avatar_state') }}" data-avatar-show-url-value="{{ path('client_profile_avatar_show') }}" data-avatar-state-value="{{ avatar_state }}" data-avatar-max-bytes-value="{{ avatar_max_bytes }}">
             <div class="tm-account__photo">
-                {% if avatar_ready %}
-                    <img src="{{ path('client_profile_avatar_show') }}" alt="Votre photo de profil" width="120" height="120">
-                {% else %}
-                    <span class="tm-account__initials" aria-hidden="true">{{ profile.initials() }}</span>
-                {% endif %}
-                <form method="post" action="{{ path('client_profile_avatar') }}" enctype="multipart/form-data" data-controller="autosubmit">
+                {#- Photo : aperçu immédiat, envoi sans rechargement et suivi de l'analyse antivirus (avatar_controller). -#}
+                <img src="{{ avatar_ready ? path('client_profile_avatar_show') }}" alt="Votre photo de profil" width="120" height="120" data-avatar-target="image"{% if avatar_ready %} data-original="{{ path('client_profile_avatar_show') }}"{% else %} hidden{% endif %}>
+                {% if not avatar_ready %}<span class="tm-account__initials" aria-hidden="true" data-avatar-target="initials">{{ profile.initials() }}</span>{% endif %}
+                <form method="post" action="{{ path('client_profile_avatar') }}" enctype="multipart/form-data" data-avatar-target="form">
                     <input type="hidden" name="_token" value="{{ csrf_token(csrf_id) }}">
                     <label class="tm-account__camera" for="avatar_input" title="Changer la photo"><twig:Icon name="camera" size="sm" class="tm-icon--inherit" /><span class="tm-visually-hidden">Changer la photo de profil</span></label>
-                    <input class="tm-visually-hidden" type="file" id="avatar_input" name="avatar" accept="image/jpeg,image/png,image/webp" data-action="change->autosubmit#submit">
+                    <input class="tm-visually-hidden" type="file" id="avatar_input" name="avatar" accept="image/jpeg,image/png,image/webp" data-avatar-target="input" data-action="change->avatar#choose">
                     <noscript><button type="submit" class="tm-link-button">Envoyer la photo</button></noscript>
                 </form>
+                <span class="tm-account__spinner" aria-hidden="true"></span>
             </div>
             <div class="tm-account__who">
                 <p class="tm-account__name"><span>{{ profile.firstName }} {{ profile.lastName }}</span> <a href="#firstName" class="tm-account__edit" title="Modifier"><twig:Icon name="edit" size="sm" class="tm-icon--inherit" /><span class="tm-visually-hidden">Modifier le nom</span></a></p>
                 <p class="tm-account__kind">{{ profile.type.value == 'professionnel' ? 'Client professionnel' : 'Client particulier' }}</p>
+                <p class="tm-account__photo-status" role="status" aria-live="polite" data-avatar-target="status"></p>
                 {% if profile.emailVerified %}<span class="tm-account__verified"><twig:Icon name="checkC" size="xs" class="tm-icon--inherit" />Compte vérifié</span>{% endif %}
             </div>
             <ul class="tm-account__contact">

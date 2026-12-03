@@ -14,6 +14,7 @@ use App\Catalog\Application\Geo\Query\Coverage;
 use App\Catalog\Application\Geo\Query\Departments;
 use App\Catalog\Application\Geo\Query\FindCommunes;
 use App\Shared\Application\Settings\SettingKey;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -58,7 +59,7 @@ final class ServiceAreaController extends AbstractSignupController
             $values['mode'] = 'list' === $request->request->getString('mode') ? 'list' : 'radius';
             $values['center'] = trim($request->request->getString('center'));
             $values['center_insee'] = self::insee($request->request->getString('center_pick')) ?? self::insee($request->request->getString('center_insee'));
-            $values['radius'] = max($min, min($max, $request->request->getInt('radius', $values['radius'])));
+            $values['radius'] = max($min, min($max, RequestValue::int($request->request, 'radius', $values['radius'])));
             $values['departments'] = array_values(array_filter($request->request->all('departments'), \is_string(...)));
             $values['communes'] = array_values(array_unique(array_filter(array_map(self::insee(...), array_filter($request->request->all('communes'), \is_string(...))))));
             $values['commune_search'] = trim($request->request->getString('commune_search'));
@@ -132,7 +133,7 @@ final class ServiceAreaController extends AbstractSignupController
         $coverage = $this->coverage(
             'list' === $request->query->getString('mode') ? 'list' : 'radius',
             self::insee($request->query->getString('center')),
-            max($min, min($max, $request->query->getInt('radius', $min))),
+            max($min, min($max, RequestValue::int($request->query, 'radius', $min))),
             \array_slice($list('departments'), 0, 101),
             \array_slice($list('communes'), 0, 500),
         );

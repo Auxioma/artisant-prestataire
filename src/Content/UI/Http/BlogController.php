@@ -15,6 +15,7 @@ use App\Shared\Application\Settings\SettingKey;
 use App\Shared\Application\Settings\SettingsProvider;
 use App\Shared\Domain\Time\Clock;
 use App\Shared\UI\Html\HeadingToc;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -92,7 +93,7 @@ final class BlogController extends AbstractController
 
     private function list(Request $request, ?BlogCategory $category): Response
     {
-        $page = max(1, $request->query->getInt('page', 1));
+        $page = max(1, RequestValue::int($request->query, 'page', 1));
         $result = $this->queries->ask(BlogQuery::published($category?->id, $page, self::PER_PAGE));
         \assert($result instanceof BlogPage);
         if ($page > $result->pages()) {

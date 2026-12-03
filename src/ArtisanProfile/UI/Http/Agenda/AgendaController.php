@@ -24,6 +24,7 @@ use App\Shared\Application\Bus\QueryBus;
 use App\Shared\Application\Security\CurrentUser;
 use App\Shared\Domain\Identifier\IdGenerator;
 use App\Shared\Domain\Time\Clock;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -158,7 +159,7 @@ final class AgendaController extends AbstractController
         $settings = $this->calendarOf($userId)->settings;
         try {
             $this->commands->dispatch(new SaveWeeklyRules($userId, $rules));
-            $this->commands->dispatch(new SaveAgendaSettings($userId, $request->request->getInt('duree', $settings->slotMinutes), $request->request->getInt('prevenance', $settings->minNoticeHours), $settings->closedOnHolidays));
+            $this->commands->dispatch(new SaveAgendaSettings($userId, RequestValue::int($request->request, 'duree', $settings->slotMinutes), RequestValue::int($request->request, 'prevenance', $settings->minNoticeHours), $settings->closedOnHolidays));
             $this->addFlash('success', '' !== $copy ? 'Horaires du '.mb_strtolower(WeeklyRule::DAYS[(int) $copy] ?? '').' appliqués du lundi au vendredi.' : 'Disponibilités enregistrées : vos créneaux sont à jour.');
         } catch (AgendaRuleViolation $e) {
             $this->addFlash('error', $e->getMessage());

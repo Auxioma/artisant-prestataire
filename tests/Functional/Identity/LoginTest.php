@@ -190,17 +190,21 @@ final class LoginTest extends WebTestCase
         self::assertStringContainsString('Ce compte n’est pas accessible', $this->loginPageText());
     }
 
-    public function testLogoutRequiresItsTokenAndSignedInUsersSkipTheForm(): void
+    public function testLogoutIsAPostFormAndSignedInUsersSkipTheForm(): void
     {
         $this->login();
         $this->client->request('GET', '/connexion');
         self::assertResponseRedirects('/');
 
+        // Sans jeton (ancien lien) : confirmation, jamais d'erreur 403 ni de déconnexion à l'insu de l'utilisateur.
         $this->client->request('GET', '/deconnexion');
-        self::assertResponseStatusCodeSame(403);
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('h1', 'Se déconnecter ?');
+        self::assertSelectorExists('header .tm-account-button', 'toujours connecté');
 
-        $link = $this->client->request('GET', '/')->filter('a[href^="/deconnexion?_csrf_token="]')->first()->attr('href');
-        $this->client->request('GET', (string) $link);
+        $home = $this->client->request('GET', '/');
+        self::assertCount(0, $home->filter('a[href^="/deconnexion"]'), 'formulaire POST, aucun lien préchargeable');
+        $this->client->submit($home->filter('header form.tm-logout-form')->first()->form());
         self::assertResponseRedirects('/');
         $this->client->followRedirect();
         self::assertSelectorExists('header a[href="/connexion"]', 'en-tête visiteur (déconnecté)');

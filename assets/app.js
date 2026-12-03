@@ -1,4 +1,5 @@
 import './stimulus_bootstrap.js';
+import './turbo_forms.js';
 import './field_focus.js';
 import './submit_feedback.js';
 

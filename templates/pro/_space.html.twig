@@ -78,7 +78,7 @@
         {% import _self as space %}
         <aside class="tm-space__aside">
             <nav class="tm-space__menu" aria-label="Espace professionnel">{{ space.nav(space_items, space_active ?? null, identity) }}</nav>
-            <a class="tm-space__logout" href="{{ logout_path('main') }}"><twig:Icon name="power" size="xs" class="tm-icon--inherit" />Se déconnecter</a>
+            {{ include('security/_logout_form.html.twig', {class: 'tm-space__logout', icon: 'power', icon_size: 'xs'}) }}
         </aside>
         <div class="tm-space__content">
             {% block space_content %}{% endblock %}
@@ -99,7 +99,7 @@
             <summary class="tm-space__tab"><twig:Icon name="menu" class="tm-icon--inherit" />Plus</summary>
             <div class="tm-space__sheet">
                 <nav aria-label="Espace professionnel">{{ space.nav(space_items, space_active ?? null, identity) }}</nav>
-                <a class="tm-space__logout" href="{{ logout_path('main') }}"><twig:Icon name="power" size="xs" class="tm-icon--inherit" />Se déconnecter</a>
+                {{ include('security/_logout_form.html.twig', {class: 'tm-space__logout', icon: 'power', icon_size: 'xs'}) }}
             </div>
         </details>
     </nav>

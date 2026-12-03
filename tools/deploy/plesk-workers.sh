@@ -25,6 +25,9 @@ start() {
   flock -n "var/run/$name.lock" nohup "$PHP" -d memory_limit=512M bin/console "$@" --no-interaction >>"$log" 2>&1 </dev/null &
 }
 
-start worker messenger:consume async_priority stripe_webhooks async file_scan search_index --time-limit=3600 --memory-limit=256M
+start worker messenger:consume async_priority stripe_webhooks file_scan async search_index --time-limit=3600 --memory-limit=256M
+# Analyse antivirus des fichiers déposés (photos de la demande, avatar, justificatifs…) dans son propre processus : une
+# photo n'attend jamais derrière une série d'e-mails ou d'indexations, elle s'affiche quelques secondes après l'envoi.
+start worker-files messenger:consume file_scan --time-limit=3600 --memory-limit=256M
 start outbox-relay app:outbox:relay --time-limit=3600
 start scheduler messenger:consume scheduler_default --time-limit=3600 --memory-limit=256M

@@ -24,6 +24,7 @@ use App\Shared\Application\Security\CurrentAdministrator;
 use App\Shared\Application\Settings\InvalidSettingValue;
 use App\Shared\Application\Settings\SettingKey;
 use App\Shared\Application\Settings\SettingsProvider;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
@@ -74,7 +75,7 @@ final class SeoAdminController extends AbstractController
         $tab = self::LEGACY_TABS[$tab] ?? $tab;
         $tab = \array_key_exists($tab, self::TABS) ? $tab : 'gabarits';
         $search = trim($request->query->getString('q'));
-        $page = max(1, $request->query->getInt('page', 1));
+        $page = max(1, RequestValue::int($request->query, 'page', 1));
         $data = [
             'tab' => $tab, 'tabs' => self::TABS, 'search' => $search, 'page' => $page, 'per_page' => self::PER_PAGE,
             'sitemaps' => $sitemaps->counts(), 'min_pros' => $settings->int(SettingKey::SeoMinProsIndex),
@@ -147,9 +148,9 @@ final class SeoAdminController extends AbstractController
     {
         $this->assertCsrf($request, 'admin_seo_redirect');
         $command = match ($request->request->getString('action')) {
-            'delete' => new DeleteRedirect($this->adminId(), $request->request->getInt('id')),
+            'delete' => new DeleteRedirect($this->adminId(), RequestValue::int($request->request, 'id')),
             'import' => new ImportRedirects($this->adminId(), $this->csv($request)),
-            default => new SaveRedirect($this->adminId(), $request->request->getString('source'), $request->request->getString('target'), $request->request->getInt('status', 301)),
+            default => new SaveRedirect($this->adminId(), $request->request->getString('source'), $request->request->getString('target'), RequestValue::int($request->request, 'status', 301)),
         };
 
         return $this->run($command, match (true) {
@@ -269,7 +270,7 @@ final class SeoAdminController extends AbstractController
 
         return [
             'type' => $type, 'redirects' => $list, 'not_found' => $missing,
-            'prefill' => ['source' => $request->query->getString('source'), 'target' => $request->query->getString('cible'), 'status' => $request->query->getInt('code', 301)],
+            'prefill' => ['source' => $request->query->getString('source'), 'target' => $request->query->getString('cible'), 'status' => RequestValue::int($request->query, 'code', 301)],
         ];
     }
 

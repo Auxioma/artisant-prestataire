@@ -15,6 +15,7 @@ use App\Search\Application\Artisan\SearchArtisans;
 use App\Shared\Application\Bus\QueryBus;
 use App\Shared\Application\Settings\SettingKey;
 use App\Shared\Application\Settings\SettingsProvider;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -46,7 +47,7 @@ final class SearchPageController extends AbstractController
     public function __invoke(Request $request): Response
     {
         $radiusOptions = $this->settings->intList(SettingKey::SearchRadiusOptions);
-        $radius = $request->query->getInt('rayon', $this->settings->int(SettingKey::SearchDefaultRadiusKm));
+        $radius = RequestValue::int($request->query, 'rayon', $this->settings->int(SettingKey::SearchDefaultRadiusKm));
         if (!\in_array($radius, $radiusOptions, true)) {
             $radius = $this->settings->int(SettingKey::SearchDefaultRadiusKm);
         }
@@ -72,7 +73,7 @@ final class SearchPageController extends AbstractController
         $note = $request->query->getString('note');
         $labels = \array_slice(array_values(array_filter($request->query->all('labels'), static fn (mixed $l): bool => \is_string($l) && '' !== $l && mb_strlen($l) <= 80)), 0, self::MAX_LABELS);
         $sort = \array_key_exists($request->query->getString('tri'), self::SORTS) ? $request->query->getString('tri') : SearchArtisans::SORT_RELEVANCE;
-        $page = max(1, min(self::MAX_PAGE, $request->query->getInt('page', 1)));
+        $page = max(1, min(self::MAX_PAGE, RequestValue::int($request->query, 'page', 1)));
 
         $result = null;
         $jobNames = [];

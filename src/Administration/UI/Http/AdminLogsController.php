@@ -22,6 +22,7 @@ use App\Shared\Application\Security\CurrentAdministrator;
 use App\Shared\Application\Storage\FileReader;
 use App\Shared\Application\Storage\StoredFileNotFound;
 use App\Shared\Domain\Time\Clock;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\HttpFoundation\HeaderUtils;
@@ -90,7 +91,7 @@ final class AdminLogsController extends AbstractController
     {
         $tab = $request->query->getString('onglet', 'finance');
         $tab = \array_key_exists($tab, self::TABS) ? $tab : 'finance';
-        $page = max(1, $request->query->getInt('page', 1));
+        $page = max(1, RequestValue::int($request->query, 'page', 1));
         $data = ['tab' => $tab, 'tabs' => self::TABS, 'periods' => AuditLogFilter::PERIODS, 'labels' => self::LABELS];
 
         if ('finance' === $tab) {
@@ -249,7 +250,7 @@ final class AdminLogsController extends AbstractController
     {
         $module = $request->query->getString('module');
         $adminId = $request->query->getString('admin');
-        $days = $request->query->getInt('periode');
+        $days = RequestValue::int($request->query, 'periode');
 
         return new AuditLogFilter(
             AuditLogFilter::VIEW_LOGINS === $tab ? AuditLogFilter::VIEW_LOGINS : AuditLogFilter::VIEW_AUDIT,

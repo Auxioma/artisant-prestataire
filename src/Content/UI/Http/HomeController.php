@@ -15,6 +15,7 @@ use App\Search\Application\Directory\FeaturedArtisans;
 use App\Shared\Application\Bus\QueryBus;
 use App\Shared\Application\Settings\SettingKey;
 use App\Shared\Application\Settings\SettingsProvider;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -47,8 +48,8 @@ final class HomeController extends AbstractController
     #[Route('/accueil/professionnels', name: 'home_pros', methods: ['GET'])]
     public function pros(Request $request): Response
     {
-        $count = max(1, min($request->query->getInt('nombre', $this->settings->int(SettingKey::HomeProsCount)), $this->settings->int(SettingKey::HomeProsCount) * self::RADIUS_WIDENING));
-        $radius = max(1, min($request->query->getInt('rayon', $this->settings->int(SettingKey::SearchDefaultRadiusKm)), $this->settings->int(SettingKey::ProRadiusMaxKm)));
+        $count = max(1, min(RequestValue::int($request->query, 'nombre', $this->settings->int(SettingKey::HomeProsCount)), $this->settings->int(SettingKey::HomeProsCount) * self::RADIUS_WIDENING));
+        $radius = max(1, min(RequestValue::int($request->query, 'rayon', $this->settings->int(SettingKey::SearchDefaultRadiusKm)), $this->settings->int(SettingKey::ProRadiusMaxKm)));
         $commune = $this->commune($request->query->getString('lieu'));
         $widened = false;
         $hits = [];
