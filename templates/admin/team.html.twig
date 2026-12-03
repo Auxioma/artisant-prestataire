@@ -22,22 +22,22 @@
                         {% if is_granted('admin.team.edit') %}
                         <td>
                             {% if m.id != me %}
-                            <details class="tm-admin-actions">
-                                <summary>Gérer<span class="tm-visually-hidden"> {{ m.name }}</span></summary>
-                                <div class="tm-admin-actions__menu">
-                                    <form method="post" action="{{ path('admin_team_update', {id: m.id}) }}" class="tm-admin-inline">
-                                        <input type="hidden" name="_token" value="{{ csrf_token('admin_team_update_' ~ m.id) }}">
-                                        <twig:Select id="role_{{ m.id }}" name="role" label="Rôle de {{ m.name }}" :options="roles|reduce((acc, r) => acc|merge({(r.value): r.label}), {})" value="{{ m.role }}" />
-                                        <twig:Button type="submit" variant="secondary" name="action" value="role">Changer le rôle</twig:Button>
-                                    </form>
-                                    <form method="post" action="{{ path('admin_team_update', {id: m.id}) }}">
-                                        <input type="hidden" name="_token" value="{{ csrf_token('admin_team_update_' ~ m.id) }}">
-                                        {% if m.status == 'invited' %}<button type="submit" class="tm-link-button" name="action" value="reinvite">Renvoyer l’invitation</button>{% endif %}
-                                        {% if m.status == 'disabled' %}<button type="submit" class="tm-link-button" name="action" value="enable">Réactiver</button>
-                                        {% else %}<button type="submit" class="tm-link-button tm-admin-danger" name="action" value="disable">Désactiver</button>{% endif %}
-                                    </form>
-                                </div>
-                            </details>
+                            {#- Fenêtre modale (dialog natif, au-dessus de tout) : un menu dans le tableau défilant était rogné. -#}
+                            <twig:Button variant="tertiary" data-controller="modal-opener" data-modal-opener-dialog-value="gerer-{{ m.id }}" data-action="modal-opener#open">Gérer<span class="tm-visually-hidden"> {{ m.status == 'invited' ? m.email : m.name }}</span></twig:Button>
+                            <twig:Modal id="gerer-{{ m.id }}" title="Gérer {{ m.status == 'invited' ? m.email : m.name }}" class="tm-team-modal">
+                                <p class="tm-caption">{{ m.email }} · {{ m.roleLabel }} · {{ m.status == 'active' ? 'actif' : (m.status == 'invited' ? 'invitation en attente' : 'désactivé') }}. Ces actions demandent de confirmer votre identité (mot de passe et code) si vous ne l’avez pas fait récemment.</p>
+                                <form method="post" action="{{ path('admin_team_update', {id: m.id}) }}" class="tm-team-modal__role">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('admin_team_update_' ~ m.id) }}">
+                                    <twig:Select id="role_{{ m.id }}" name="role" label="Rôle" :options="roles|reduce((acc, r) => acc|merge({(r.value): r.label}), {})" value="{{ m.role }}" />
+                                    <twig:Button type="submit" variant="secondary" name="action" value="role">Changer le rôle</twig:Button>
+                                </form>
+                                <form method="post" action="{{ path('admin_team_update', {id: m.id}) }}" class="tm-team-modal__status">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('admin_team_update_' ~ m.id) }}">
+                                    {% if m.status == 'invited' %}<twig:Button type="submit" variant="secondary" name="action" value="reinvite" icon="send" iconPosition="start">Renvoyer l’invitation</twig:Button>{% endif %}
+                                    {% if m.status == 'disabled' %}<twig:Button type="submit" variant="secondary" name="action" value="enable">Réactiver le compte</twig:Button>
+                                    {% else %}<twig:Button type="submit" variant="danger" name="action" value="disable">Désactiver le compte</twig:Button>{% endif %}
+                                </form>
+                            </twig:Modal>
                             {% else %}<span class="tm-caption">Vous</span>{% endif %}
                         </td>
                         {% endif %}
