@@ -9,6 +9,7 @@ use App\ArtisanProfile\Application\Quote\QuoteIssuerView;
 use App\Billing\Application\Credit\InsufficientCredits;
 use App\Billing\Application\Credit\QuoteCreditAccount;
 use App\Billing\Domain\Credit\CreditBucket;
+use App\Quote\Application\Editor\QuoteDocuments;
 use App\Quote\Application\Editor\QuoteEditorHandler;
 use App\Quote\Application\Pdf\QuotePdfService;
 use App\Quote\Application\Port\QuoteNumberAllocator;
@@ -51,6 +52,7 @@ final readonly class SendQuoteHandler implements CommandHandler
         private QuoteCreditAccount $credits,
         private QuoteNumberAllocator $numbers,
         private QuotePdfService $pdf,
+        private QuoteDocuments $documents,
         private MandatoryMentionsChecker $checker,
         private QuoteSendingPolicy $policy,
         private QueryBus $queries,
@@ -97,9 +99,20 @@ final readonly class SendQuoteHandler implements CommandHandler
         if (!$view instanceof ProRequestView) {
             throw new QuoteSendingRefused(RefusalReason::RequestClosed, 'Cette demande n’accepte plus de devis.');
         }
+        // Devis joint : fichiers analysés et sains. Devis en ligne : fichiers joints puis abandonnés, détruits à l'envoi.
+        $abandoned = $content->documentMode ? [] : $content->documentFiles;
+        if ($content->documentMode) {
+            $this->documents->assertReady($content->documentFiles);
+        } elseif ([] !== $abandoned) {
+            $quote->updateDraft($content->withDocumentFiles([]), $now);
+            $content = $quote->current()->content;
+        }
         $pdf = $this->pdf->freeze($this->pdf->document($issuer, $view, $content, $number, 1, $now, false));
         $quote->send($number, $now, $pdf);
         $this->quotes->save($quote);
+        foreach ($abandoned as $fileId) {
+            $this->documents->remove($abandoned, $fileId, $command->userId);
+        }
 
         // 5. Débit (RG-100, RG-104), 6. place occupée (RG-070 : « complète » à la dernière).
         try {

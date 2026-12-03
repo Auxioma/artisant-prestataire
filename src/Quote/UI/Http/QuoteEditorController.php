@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Quote\UI\Http;
 
+use App\Quote\Application\Editor\QuoteDocuments;
 use App\Quote\Application\Editor\QuoteEditor;
 use App\Quote\Application\Editor\QuoteEditorView;
+use App\Quote\Application\Editor\QuoteForm;
 use App\Quote\Application\Editor\SaveQuoteDraft;
 use App\Quote\Application\Pdf\QuotePreviewPdf;
 use App\Quote\Application\Pdf\QuoteVersionPdf;
@@ -28,8 +30,10 @@ use App\Shared\Application\Bus\CommandBus;
 use App\Shared\Application\Bus\QueryBus;
 use App\Shared\Application\Security\CurrentUser;
 use App\Shared\Domain\Identifier\IdGenerator;
+use App\Shared\UI\Http\RequestValue;
 use App\Shared\UI\Twig\MoneyExtension;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -51,7 +55,10 @@ final class QuoteEditorController extends AbstractController
     private const string CSRF = 'quote_editor';
     private const string UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/';
 
-    public function __construct(private readonly QueryBus $queries, private readonly CommandBus $commands, private readonly CurrentUser $user, private readonly IdGenerator $ids, private readonly OfferedVatRates $vatRates)
+    /** Fichiers du devis joint d'une révision en cours (pas encore envoyée) : gardés en session, par demande. */
+    private const string REVISION_FILES = 'quote_revision_files_';
+
+    public function __construct(private readonly QueryBus $queries, private readonly CommandBus $commands, private readonly CurrentUser $user, private readonly IdGenerator $ids, private readonly OfferedVatRates $vatRates, private readonly QuoteDocuments $documents)
     {
     }
 
@@ -85,10 +92,11 @@ final class QuoteEditorController extends AbstractController
         $input = $request->request->all();
         unset($input['_token']);
         try {
-            $this->commands->dispatch(new ReviseQuote($this->userId(), $requestId, $input));
+            $this->commands->dispatch(new ReviseQuote($this->userId(), $requestId, $input, $this->revisionFiles($request, $requestId)));
         } catch (QuoteRuleViolation $e) {
             return $this->renderEditor($this->view($requestId), $request, $e->getMessage(), true);
         }
+        $request->getSession()->remove(self::REVISION_FILES.$requestId);
         $view = $this->view($requestId);
         $this->addFlash('success', \sprintf('Version %d du devis %s envoyée au client.', $view->version, $view->number ?? ''));
 
@@ -106,7 +114,7 @@ final class QuoteEditorController extends AbstractController
         $input = $request->request->all();
         unset($input['_token']);
         try {
-            $preview = $this->queries->ask(new PreviewRevision($this->userId(), $requestId, $input));
+            $preview = $this->queries->ask(new PreviewRevision($this->userId(), $requestId, $input, $this->revisionFiles($request, $requestId)));
         } catch (QuoteRuleViolation $e) {
             return new JsonResponse(['error' => $e->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
@@ -167,6 +175,10 @@ final class QuoteEditorController extends AbstractController
         }
         try {
             $this->commands->dispatch(new SendQuote($this->userId(), $requestId));
+        } catch (QuoteRuleViolation $e) {
+            $this->addFlash('error', $e->getMessage());
+
+            return $this->redirectToRoute('pro_quote_new', ['demande' => $requestId], Response::HTTP_SEE_OTHER);
         } catch (QuoteSendingRefused $e) {
             $this->addFlash('error', $e->getMessage());
             if (RefusalReason::NoCredit === $e->reason) {
@@ -186,7 +198,11 @@ final class QuoteEditorController extends AbstractController
 
     private function renderEditor(QuoteEditorView $view, Request $request, ?string $error, bool $revising = false): Response
     {
+        $files = ($revising ? $this->revisionFiles($request, $view->request->id) : null) ?? $view->content->documentFiles ?? [];
+
         return $this->render('quote/editor.html.twig', [
+            'documents' => $this->documents->describe($files),
+            'documents_max' => QuoteContent::DOCUMENTS_MAX,
             'view' => $view,
             'posted' => null === $error ? null : $request->request->all(),
             'error' => $error,
@@ -198,6 +214,145 @@ final class QuoteEditorController extends AbstractController
             'sent' => QuoteStatus::Draft !== $view->status && !$revising,
             'revising' => $revising,
         ], new Response(null, null === $error ? Response::HTTP_OK : Response::HTTP_UNPROCESSABLE_ENTITY));
+    }
+
+    /**
+     * Devis joint : dépôt d'un ou plusieurs fichiers (PDF ou photos) et retrait d'un fichier, avec la saisie en cours.
+     * Brouillon : fichiers rattachés au devis. Révision : gardés en session jusqu'à l'envoi de la nouvelle version.
+     * JSON pour l'envoi avec JavaScript (photos réduites dans le navigateur), sinon messages et retour à l'éditeur.
+     */
+    #[Route('/document', name: 'pro_quote_document', methods: ['POST'])]
+    public function document(Request $request): Response
+    {
+        $requestId = $this->requestId($request);
+        $revising = $request->query->getBoolean('reviser');
+        $json = str_contains((string) $request->headers->get('Accept'), 'application/json');
+        $errors = [];
+        if ([] === $request->request->all() && [] === $request->files->all() && RequestValue::int($request->server, 'CONTENT_LENGTH') > 0) {
+            $errors[] = 'Envoi trop lourd : joignez les fichiers un par un, ou un PDF plus léger.';
+        } else {
+            $this->assertCsrf($request);
+            $input = $request->request->all();
+            $remove = $request->request->getString('remove_document');
+            unset($input['_token'], $input['remove_document']);
+            $input['mode'] = QuoteForm::DOCUMENT_MODE;
+            $uploads = $request->files->all()['documents'] ?? [];
+            $uploads = \is_array($uploads) ? $uploads : [$uploads];
+            try {
+                $revising
+                    ? $this->reviseDocuments($request, $requestId, $uploads, '' === $remove ? null : $remove, $errors)
+                    : $this->draftDocuments($requestId, $input, $uploads, '' === $remove ? null : $remove, $errors);
+            } catch (QuoteRuleViolation $e) {
+                $errors[] = $e->getMessage();
+            }
+        }
+        if ($json) {
+            return new JsonResponse(['ok' => [] === $errors, 'errors' => $errors], [] === $errors ? Response::HTTP_OK : Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+        foreach ($errors as $error) {
+            $this->addFlash('error', $error);
+        }
+        if ([] === $errors) {
+            $this->addFlash('success', '' !== $request->request->getString('remove_document') ? 'Fichier retiré.' : 'Devis joint : analyse antivirus en cours, l’envoi sera possible dans quelques secondes.');
+        }
+
+        return $this->redirectToRoute('pro_quote_new', ['demande' => $requestId] + ($revising ? ['reviser' => 1] : []), Response::HTTP_SEE_OTHER);
+    }
+
+    /** Suivi de l'analyse antivirus du devis joint (l'éditeur se recharge quand tout est prêt). */
+    #[Route('/document/etat', name: 'pro_quote_document_state', methods: ['GET'])]
+    public function documentState(Request $request): JsonResponse
+    {
+        $requestId = $this->requestId($request);
+        $view = $this->view($requestId);
+        $files = ($request->query->getBoolean('reviser') ? $this->revisionFiles($request, $requestId) : null) ?? $view->content->documentFiles ?? [];
+        $described = $this->documents->describe($files);
+
+        return new JsonResponse([
+            'pending' => \in_array('quarantined', array_column($described, 'status'), true),
+            'files' => array_map(static fn (array $d): array => ['id' => $d['id'], 'status' => $d['status']], $described),
+        ], Response::HTTP_OK, ['Cache-Control' => 'no-store']);
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @param array<mixed>         $uploads
+     * @param list<string>         $errors
+     */
+    private function draftDocuments(string $requestId, array $input, array $uploads, ?string $remove, array &$errors): void
+    {
+        if (null !== $remove || [] === $uploads) {
+            $this->commands->dispatch(new SaveQuoteDraft($this->userId(), $requestId, $this->ids->next(), $input, removeDocument: $remove));
+        }
+        foreach ($uploads as $file) {
+            $name = $file instanceof UploadedFile ? $file->getClientOriginalName() : 'fichier';
+            $problem = self::uploadProblem($file);
+            if (null !== $problem) {
+                $errors[] = \sprintf('« %s » : %s', mb_substr($name, 0, 60), $problem);
+                continue;
+            }
+            \assert($file instanceof UploadedFile);
+            try {
+                $this->commands->dispatch(new SaveQuoteDraft($this->userId(), $requestId, $this->ids->next(), $input, ['path' => $file->getPathname(), 'name' => $name]));
+            } catch (QuoteRuleViolation $e) {
+                $errors[] = \sprintf('« %s » : %s', mb_substr($name, 0, 60), $e->getMessage());
+            }
+        }
+    }
+
+    /**
+     * @param array<mixed> $uploads
+     * @param list<string> $errors
+     */
+    private function reviseDocuments(Request $request, string $requestId, array $uploads, ?string $remove, array &$errors): void
+    {
+        $view = $this->view($requestId);
+        if (!$view->status->isRevisable()) {
+            throw new QuoteRuleViolation('Ce devis ne peut plus être modifié.');
+        }
+        $sent = $view->content->documentFiles ?? [];
+        $files = $this->revisionFiles($request, $requestId) ?? $sent;
+        if (null !== $remove) {
+            // Les fichiers de la version envoyée restent intacts (ils sont figés avec elle).
+            $files = $this->documents->remove($files, $remove, $this->userId(), !\in_array($remove, $sent, true));
+        }
+        foreach ($uploads as $file) {
+            $name = $file instanceof UploadedFile ? $file->getClientOriginalName() : 'fichier';
+            $problem = self::uploadProblem($file);
+            if (null !== $problem) {
+                $errors[] = \sprintf('« %s » : %s', mb_substr($name, 0, 60), $problem);
+                continue;
+            }
+            \assert($file instanceof UploadedFile);
+            try {
+                $files = $this->documents->add($files, $file->getPathname(), $name);
+            } catch (QuoteRuleViolation $e) {
+                $errors[] = \sprintf('« %s » : %s', mb_substr($name, 0, 60), $e->getMessage());
+            }
+        }
+        $request->getSession()->set(self::REVISION_FILES.$requestId, $files);
+    }
+
+    /** @return list<string>|null fichiers du devis joint de la révision en cours ; null : ceux de la version envoyée */
+    private function revisionFiles(Request $request, string $requestId): ?array
+    {
+        $files = $request->hasSession() ? $request->getSession()->get(self::REVISION_FILES.$requestId) : null;
+
+        return \is_array($files) ? array_values(array_filter($files, \is_string(...))) : null;
+    }
+
+    private static function uploadProblem(mixed $file): ?string
+    {
+        if (!$file instanceof UploadedFile) {
+            return 'envoi interrompu, réessayez.';
+        }
+        if ($file->isValid()) {
+            return null;
+        }
+
+        return \UPLOAD_ERR_INI_SIZE === $file->getError() || \UPLOAD_ERR_FORM_SIZE === $file->getError()
+            ? 'fichier trop lourd : exportez un PDF plus léger, ou envoyez des photos.'
+            : 'envoi interrompu, réessayez.';
     }
 
     /** Enregistrement automatique : renvoie les totaux, les totaux de ligne et le contrôle RG-120 recalculés. */
@@ -250,7 +405,14 @@ final class QuoteEditorController extends AbstractController
     #[Route('/apercu', name: 'pro_quote_preview', methods: ['GET'])]
     public function preview(Request $request): Response
     {
-        $bytes = $this->queries->ask(new QuotePreviewPdf($this->userId(), $this->requestId($request)));
+        try {
+            $bytes = $this->queries->ask(new QuotePreviewPdf($this->userId(), $this->requestId($request)));
+        } catch (QuoteRuleViolation $e) {
+            // Devis joint encore en analyse ou absent : explication dans l'éditeur plutôt qu'une page d'erreur.
+            $this->addFlash('error', $e->getMessage());
+
+            return $this->redirectToRoute('pro_quote_new', ['demande' => $this->requestId($request)], Response::HTTP_SEE_OTHER);
+        }
         if (!\is_string($bytes)) {
             throw new NotFoundHttpException('Enregistrez d’abord le brouillon.');
         }

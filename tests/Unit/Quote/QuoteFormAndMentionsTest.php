@@ -73,4 +73,35 @@ final class QuoteFormAndMentionsTest extends TestCase
         $checker->assertComplete($checks);
         self::assertSame([], $checker->check($complete, $issuer, []), 'liste administrable : aucune mention contrôlée');
     }
+
+    public function testAttachedQuoteKeepsOnlyTheAmountsPerRateAndItsOwnDetail(): void
+    {
+        $input = ['mode' => 'document', 'subject' => 'Salle de bain', 'global_discount' => '10', 'deposit_type' => 'percent', 'deposit_value' => '30',
+            'lines' => [['type' => 'labour', 'label' => 'Pose', 'unit_price' => '999']],
+            'amounts' => ['2000' => '1 000,00', '1000' => '250,5', '550' => ' ']];
+        $content = QuoteForm::content($input, false, 30, [2000, 1000, 550], 2000, ['f1']);
+        self::assertTrue($content->documentMode);
+        self::assertSame(['f1'], $content->documentFiles);
+        self::assertSame(['Prestations selon le devis joint (TVA 20 %)', 'Prestations selon le devis joint (TVA 10 %)'], array_map(static fn ($l): string => $l->label, $content->lines), 'lignes du formulaire ignorées, montant vide ignoré');
+        self::assertSame([0, null], [$content->globalDiscountBp, $content->deposit], 'remise et acompte : dans le document');
+        self::assertSame([125050, 147555], [$content->totals->ht->amount, $content->totals->ttc->amount]);
+
+        $exempt = QuoteForm::content(['mode' => 'document', 'subject' => 'X', 'amounts' => ['0' => '80']], true, 30, [], 0);
+        self::assertSame('Prestations selon le devis joint', $exempt->lines[0]->label);
+
+        $checker = new MandatoryMentionsChecker();
+        $checks = $checker->check($content, new IssuerFacts('Atelier Fictif', '73282932000074', '1 rue Fictive', true, true, true, true), MandatoryMention::cases());
+        $checker->assertComplete($checks); // décompte détaillé et déplacement : dans le devis joint
+        $content->assertSendable();
+
+        try {
+            $content->withDocumentFiles([])->assertSendable();
+            self::fail('devis joint sans fichier : envoi refusé');
+        } catch (QuoteRuleViolation $e) {
+            self::assertSame('Joignez votre devis (PDF ou photos) avant l’envoi.', $e->getMessage());
+        }
+
+        $this->expectExceptionMessage('Montant HT invalide.');
+        QuoteForm::content(['mode' => 'document', 'subject' => 'X', 'amounts' => ['2000' => 'mille']], false, 30, [2000], 2000);
+    }
 }

@@ -6,6 +6,7 @@ namespace App\Quote\Application\Revision;
 
 use App\ArtisanProfile\Application\Quote\QuoteIssuer;
 use App\ArtisanProfile\Application\Quote\QuoteIssuerView;
+use App\Quote\Application\Editor\QuoteDocuments;
 use App\Quote\Application\Editor\QuoteEditorHandler;
 use App\Quote\Application\Editor\QuoteForm;
 use App\Quote\Application\Pdf\QuotePdfService;
@@ -43,6 +44,7 @@ final readonly class RevisionHandler implements CommandHandler
         private QuoteRepository $quotes,
         private QuoteRequestRepository $requests,
         private QuotePdfService $pdf,
+        private QuoteDocuments $documents,
         private MandatoryMentionsChecker $checker,
         private QueryBus $queries,
         private EventBus $events,
@@ -58,7 +60,7 @@ final readonly class RevisionHandler implements CommandHandler
     {
         [$issuer, $quote] = $this->sentQuote($command->userId, $command->requestId, true);
         $now = $this->clock->now();
-        $content = $this->content($issuer, $command->input, $quote);
+        $content = $this->content($issuer, $command->input, $quote, $command->documentFiles);
         $missing = array_values(array_filter($this->check($issuer, $content), static fn (MentionCheck $c): bool => !$c->ok));
         if ([] !== $missing) {
             throw new QuoteRuleViolation('Il manque des informations obligatoires : '.implode(', ', array_map(static fn (MentionCheck $c): string => mb_strtolower($c->label), $missing)).'.');
@@ -66,6 +68,9 @@ final readonly class RevisionHandler implements CommandHandler
         $view = $this->queries->ask(new ProRequestDetail($command->userId, $command->requestId));
         if (!$view instanceof ProRequestView) {
             throw new QuoteRuleViolation('Cette demande n’est plus accessible.');
+        }
+        if ($content->documentMode) {
+            $this->documents->assertReady($content->documentFiles);
         }
         $version = $quote->nextVersionNumber();
         $pdf = $this->pdf->freeze($this->pdf->document($issuer, $view, $content, $quote->number(), $version, $now, false));
@@ -92,7 +97,7 @@ final readonly class RevisionHandler implements CommandHandler
     public function preview(PreviewRevision $query): RevisionPreview
     {
         [$issuer, $quote] = $this->sentQuote($query->userId, $query->requestId, false);
-        $content = $this->content($issuer, $query->input, $quote);
+        $content = $this->content($issuer, $query->input, $quote, $query->documentFiles);
 
         return new RevisionPreview($content, $this->check($issuer, $content));
     }
@@ -138,10 +143,13 @@ final readonly class RevisionHandler implements CommandHandler
         return [$issuer, $quote];
     }
 
-    /** @param array<string, mixed> $input */
-    private function content(QuoteIssuerView $issuer, array $input, Quote $quote): QuoteContent
+    /**
+     * @param array<string, mixed> $input
+     * @param list<string>|null    $documentFiles
+     */
+    private function content(QuoteIssuerView $issuer, array $input, Quote $quote, ?array $documentFiles = null): QuoteContent
     {
-        return QuoteForm::content($input, $issuer->vatExempt, $this->settings->int(SettingKey::QuotesDefaultValidityDays), $this->vatRates->acceptedFor($quote->current()->content), $this->vatRates->default()->value);
+        return QuoteForm::content($input, $issuer->vatExempt, $this->settings->int(SettingKey::QuotesDefaultValidityDays), $this->vatRates->acceptedFor($quote->current()->content), $this->vatRates->default()->value, $documentFiles ?? $quote->current()->content->documentFiles);
     }
 
     /** @return list<MentionCheck> */

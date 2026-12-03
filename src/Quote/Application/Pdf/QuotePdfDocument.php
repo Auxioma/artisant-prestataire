@@ -25,6 +25,14 @@ final readonly class QuotePdfDocument
         public \DateTimeImmutable $validUntil,
         /** Aperçu d'un brouillon : filigrane, aucun numéro. */
         public bool $preview,
+        /** @var list<string> devis joint en photos : pages (data URI), à la suite d'un récapitulatif */
+        public array $pageImages = [],
     ) {
+    }
+
+    /** @param list<string> $pageImages */
+    public function withPages(array $pageImages): self
+    {
+        return new self($this->issuer, $this->logoDataUri, $this->clientLabel, $this->requestNumber, $this->content, $this->number, $this->version, $this->issuedAt, $this->validUntil, $this->preview, $pageImages);
     }
 }

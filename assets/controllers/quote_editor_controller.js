@@ -8,7 +8,8 @@ import { Controller } from '@hotwired/stimulus';
  * `revision` vrai), rien n'est enregistré : le serveur recalcule seulement les totaux et le contrôle RG-120.
  * Totaux affichés aussitôt à la frappe (total de ligne, HT, TVA par taux, TTC, acompte), avec les règles d'arrondi du
  * serveur (QuoteLine, QuoteTotals : arrondi à la ligne, remise globale répartie par taux, TVA arrondie par taux) ; la
- * réponse du serveur, après l'enregistrement, fait foi.
+ * réponse du serveur, après l'enregistrement, fait foi. Devis joint (mode « Joindre mon devis ») : totaux tirés des
+ * montants HT saisis par taux.
  */
 const AUTOSAVE_DELAY_MS = 1500;
 const BP = 10000n;
@@ -88,7 +89,9 @@ export default class extends Controller {
         this.statusTarget.textContent = this.revisionValue ? 'Calcul…' : 'Enregistrement…';
         let response;
         try {
-            response = await fetch(this.urlValue, { method: 'POST', body: new FormData(this.element), headers: { Accept: 'application/json' } });
+            const body = new FormData(this.element);
+            body.delete('documents[]'); // le devis joint part par « Joindre », jamais avec l'enregistrement automatique
+            response = await fetch(this.urlValue, { method: 'POST', body, headers: { Accept: 'application/json' } });
         } catch {
             this.statusTarget.textContent = this.revisionValue ? 'Calcul impossible (connexion) : réessai à la prochaine modification.' : 'Enregistrement impossible (connexion) : réessai à la prochaine modification.';
             return;
@@ -132,7 +135,15 @@ export default class extends Controller {
     recalculate() {
         if (!this.hasSumTtcTarget) return;
         const buckets = new Map();
+        const documentMode = this.element.querySelector('input[name="mode"]:checked')?.value === 'document';
+        // Devis joint : une ligne par montant HT saisi (QuoteForm::documentContent), sans remise ni acompte.
+        this.element.querySelectorAll('input[name^="amounts["]').forEach((input) => {
+            if (!documentMode || input.value.trim() === '') return;
+            const rate = this.vatExemptValue ? 0n : BigInt(input.name.match(/\[(\d+)\]/)?.[1] ?? '0');
+            buckets.set(rate, (buckets.get(rate) ?? 0n) + (this.decimal(input.value, 2) ?? 0n));
+        });
         this.rowTargets.forEach((row, i) => {
+            if (documentMode) return;
             const type = row.querySelector('select[name$="[type]"]')?.value;
             const cell = this.lineTotalTargets[i];
             if (type === 'section' || type === 'comment') {
@@ -153,7 +164,7 @@ export default class extends Controller {
             if (cell) cell.textContent = this.money(ht);
             buckets.set(rate, (buckets.get(rate) ?? 0n) + ht);
         });
-        const globalBp = this.percent(this.element.querySelector('[name="global_discount"]')?.value) ?? 0n;
+        const globalBp = documentMode ? 0n : (this.percent(this.element.querySelector('[name="global_discount"]')?.value) ?? 0n);
         let ht = 0n;
         let vat = 0n;
         let cut = 0n;
@@ -172,7 +183,7 @@ export default class extends Controller {
         this.sumDiscountRowTarget.hidden = cut === 0n;
         this.sumDiscountTarget.textContent = this.money(-cut);
         this.sumRatesTarget.replaceChildren(...(this.vatExemptValue ? [this.sumRow('TVA', 'Non applicable, art. 293 B du CGI')] : (rates.length ? rates : [{ rate: 0n, net: 0n, tax: 0n }]).map((r) => this.sumRow(`TVA ${this.rateLabel(r.rate)} sur ${this.money(r.net)}`, this.money(r.tax)))));
-        const deposit = this.deposit(ttc);
+        const deposit = documentMode ? null : this.deposit(ttc);
         this.sumDepositRowTarget.hidden = deposit === null;
         if (deposit !== null) this.sumDepositTarget.textContent = deposit > ttc ? 'Supérieur au TTC' : this.money(deposit);
         this.htTarget.textContent = this.money(ht);

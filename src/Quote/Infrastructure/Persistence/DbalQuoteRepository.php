@@ -175,6 +175,8 @@ final readonly class DbalQuoteRepository implements QuoteRepository
                 'client_note' => $conditions->clientNote,
             ], \JSON_THROW_ON_ERROR),
             'created_at' => self::date($version->createdAt),
+            'document_mode' => $content->documentMode ? 'true' : 'false',
+            'document_files' => json_encode($content->documentFiles, \JSON_THROW_ON_ERROR),
             'pdf_key' => $version->pdf?->key,
             'pdf_sha256' => $version->pdf?->sha256,
         ]);
@@ -241,6 +243,8 @@ final readonly class DbalQuoteRepository implements QuoteRepository
                     DbalValue::int($version['discount_bp']),
                     $deposit,
                     true === $version['vat_exempt'],
+                    true === $version['document_mode'],
+                    self::fileIds($version['document_files']),
                 ),
                 new \DateTimeImmutable(DbalValue::string($version['created_at'])),
                 null === $version['sent_at'] ? null : new \DateTimeImmutable(DbalValue::string($version['sent_at'])),
@@ -274,5 +278,13 @@ final readonly class DbalQuoteRepository implements QuoteRepository
     private static function date(?\DateTimeImmutable $at): ?string
     {
         return $at?->format('Y-m-d\TH:i:s.uP');
+    }
+
+    /** @return list<string> */
+    private static function fileIds(mixed $json): array
+    {
+        $ids = DbalValue::json($json);
+
+        return \is_array($ids) ? array_values(array_filter($ids, \is_string(...))) : [];
     }
 }
