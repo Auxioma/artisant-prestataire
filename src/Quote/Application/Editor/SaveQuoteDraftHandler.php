@@ -31,6 +31,7 @@ final readonly class SaveQuoteDraftHandler implements CommandHandler
         private QueryBus $queries,
         private SettingsProvider $settings,
         private OfferedVatRates $vatRates,
+        private QuoteDocuments $documents,
         private Clock $clock,
     ) {
     }
@@ -43,14 +44,24 @@ final readonly class SaveQuoteDraftHandler implements CommandHandler
         }
         $now = $this->clock->now();
         $quote = $this->quotes->findByRequestAndArtisan($command->requestId, $issuer->artisanId);
-        $content = QuoteForm::content($command->input, $issuer->vatExempt, $this->settings->int(SettingKey::QuotesDefaultValidityDays), $this->vatRates->acceptedFor($quote?->current()->content), $this->vatRates->default()->value);
+        if (null !== $quote && QuoteStatus::Draft !== $quote->status()) {
+            throw new QuoteRuleViolation('Ce devis est déjà envoyé : vous pourrez le réviser depuis « Mes devis ».');
+        }
+        $files = $quote?->current()->content->documentFiles ?? [];
+        // Saisie validée d'abord : un fichier n'est déposé que si le brouillon peut l'accueillir.
+        $content = QuoteForm::content($command->input, $issuer->vatExempt, $this->settings->int(SettingKey::QuotesDefaultValidityDays), $this->vatRates->acceptedFor($quote?->current()->content), $this->vatRates->default()->value, $files);
+        if (null !== $command->removeDocument) {
+            $files = $this->documents->remove($files, $command->removeDocument, $command->userId);
+        }
+        if (null !== $command->upload) {
+            $files = $this->documents->add($files, $command->upload['path'], $command->upload['name']);
+        }
+        $content = $content->withDocumentFiles($files);
         if (null === $quote) {
             $quote = Quote::draft(new QuoteId($command->quoteId), $command->requestId, $issuer->artisanId, $content, $now);
             $this->access->recordConsultation($issuer->artisanId, $command->requestId, $now);
-        } elseif (QuoteStatus::Draft === $quote->status()) {
-            $quote->updateDraft($content, $now);
         } else {
-            throw new QuoteRuleViolation('Ce devis est déjà envoyé : vous pourrez le réviser depuis « Mes devis ».');
+            $quote->updateDraft($content, $now);
         }
         $this->quotes->save($quote);
     }

@@ -20,13 +20,19 @@ final class QuoteForm
 {
     private const int MAX_DECIMALS_MONEY = 2;
     private const int MAX_DECIMALS_QUANTITY = 3;
+    public const string DOCUMENT_MODE = 'document';
+    public const string DOCUMENT_LINE = 'Prestations selon le devis joint';
 
     /**
      * @param array<string, mixed> $input
      * @param list<int>            $acceptedVatBp taux acceptés (points de base) ; vide : tout taux valide
+     * @param list<string>         $documentFiles fichiers du devis joint (connus du serveur, jamais lus dans $input)
      */
-    public static function content(array $input, bool $vatExempt, int $defaultValidityDays, array $acceptedVatBp = [], int $defaultVatBp = VatRate::STANDARD): QuoteContent
+    public static function content(array $input, bool $vatExempt, int $defaultValidityDays, array $acceptedVatBp = [], int $defaultVatBp = VatRate::STANDARD, array $documentFiles = []): QuoteContent
     {
+        if (self::DOCUMENT_MODE === ($input['mode'] ?? null)) {
+            return self::documentContent($input, $vatExempt, $defaultValidityDays, $acceptedVatBp, $defaultVatBp, $documentFiles);
+        }
         $lines = [];
         foreach (\is_array($input['lines'] ?? null) ? $input['lines'] : [] as $raw) {
             if (!\is_array($raw)) {
@@ -54,26 +60,67 @@ final class QuoteForm
             'amount' => null === $depositValue ? null : Deposit::amount(self::decimal($depositValue, self::MAX_DECIMALS_MONEY, 'Montant d’acompte invalide.')),
             default => null,
         };
-        $start = self::text($input, 'start_date');
-        $startDate = null === $start ? null : (\DateTimeImmutable::createFromFormat('!Y-m-d', $start) ?: throw new QuoteRuleViolation('Date de début invalide.'));
-        $validity = self::text($input, 'validity_days');
 
         return new QuoteContent(
             self::text($input, 'subject') ?? '',
             $lines,
-            new QuoteConditions(
-                null === $validity ? $defaultValidityDays : (ctype_digit($validity) ? (int) $validity : throw new QuoteRuleViolation('Durée de validité invalide.')),
-                self::text($input, 'execution_delay'),
-                $startDate,
-                self::text($input, 'payment_terms'),
-                array_values(array_filter(\is_array($input['payment_methods'] ?? null) ? $input['payment_methods'] : [], static fn (mixed $m): bool => \is_string($m) && '' !== trim($m))),
-                self::text($input, 'guarantees'),
-                self::text($input, 'special_conditions'),
-                self::text($input, 'client_note'),
-            ),
+            self::conditions($input, $defaultValidityDays),
             self::percent(self::text($input, 'global_discount')),
             $deposit,
             $vatExempt,
+            false,
+            $documentFiles, // gardés si l'artisan revient au formulaire puis repasse au devis joint
+        );
+    }
+
+    /**
+     * Devis joint : le document de l'artisan fait foi ; seuls l'objet, les montants HT par taux (pour les totaux, la
+     * comparaison des devis et les e-mails) et les conditions communes sont saisis. Une ligne par taux renseigné.
+     *
+     * @param array<string, mixed> $input
+     * @param list<int>            $acceptedVatBp
+     * @param list<string>         $documentFiles
+     */
+    private static function documentContent(array $input, bool $vatExempt, int $defaultValidityDays, array $acceptedVatBp, int $defaultVatBp, array $documentFiles): QuoteContent
+    {
+        $lines = [];
+        foreach (\is_array($input['amounts'] ?? null) ? $input['amounts'] : [] as $rate => $amount) {
+            $amount = \is_string($amount) ? trim($amount) : '';
+            if ('' === $amount) {
+                continue;
+            }
+            $vat = $vatExempt ? VatRate::of($defaultVatBp) : self::vat((string) $rate, $acceptedVatBp, $defaultVatBp);
+            $lines[] = new QuoteLine(
+                LineType::Service,
+                $vatExempt ? self::DOCUMENT_LINE : \sprintf('%s (TVA %s %%)', self::DOCUMENT_LINE, rtrim(rtrim(number_format($vat->value / 100, 2, ',', ''), '0'), ',')),
+                null,
+                1000, // quantité 1
+                null,
+                self::decimal($amount, self::MAX_DECIMALS_MONEY, 'Montant HT invalide.'),
+                0,
+                $vat,
+            );
+        }
+
+        return new QuoteContent(self::text($input, 'subject') ?? '', $lines, self::conditions($input, $defaultValidityDays), 0, null, $vatExempt, true, $documentFiles);
+    }
+
+    /** @param array<string, mixed> $input */
+    private static function conditions(array $input, int $defaultValidityDays): QuoteConditions
+    {
+        $start = self::text($input, 'start_date');
+        $startDate = null === $start ? null : (\DateTimeImmutable::createFromFormat('!Y-m-d', $start) ?: throw new QuoteRuleViolation('Date de début invalide.'));
+        $validity = self::text($input, 'validity_days');
+
+        return new QuoteConditions(
+            null === $validity ? $defaultValidityDays : (ctype_digit($validity) ? (int) $validity : throw new QuoteRuleViolation('Durée de validité invalide.')),
+            self::text($input, 'execution_delay'),
+            $startDate,
+            self::text($input, 'payment_terms'),
+            array_values(array_filter(\is_array($input['payment_methods'] ?? null) ? $input['payment_methods'] : [], static fn (mixed $m): bool => \is_string($m) && '' !== trim($m))),
+            self::text($input, 'guarantees'),
+            self::text($input, 'special_conditions'),
+            self::text($input, 'client_note'),
         );
     }
 

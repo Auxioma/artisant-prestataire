@@ -16,6 +16,7 @@ enum FilePurpose: string
     case ArtisanLogo = 'artisan_logo';
     case RequestPhoto = 'request_photo';
     case MessageAttachment = 'message_attachment';
+    /** Devis joint par l'artisan (PDF ou photos de son propre devis), à la place du formulaire en ligne. */
     case QuotePdf = 'quote_pdf';
     case ReviewPhoto = 'review_photo';
     case PortfolioPhoto = 'portfolio_photo';
@@ -35,7 +36,7 @@ enum FilePurpose: string
             self::ArtisanDocument, self::MessageAttachment, self::ContactAttachment => [FileType::Pdf, FileType::Jpeg, FileType::Png, FileType::Webp],
             self::RequestPhoto => [FileType::Jpeg, FileType::Png, FileType::Webp, FileType::Pdf], // RG-061 : photos et PDF
             self::ArtisanLogo, self::ReviewPhoto, self::PortfolioPhoto, self::ClientAvatar => [FileType::Jpeg, FileType::Png, FileType::Webp],
-            self::QuotePdf => [FileType::Pdf],
+            self::QuotePdf => [FileType::Pdf, FileType::Jpeg, FileType::Png, FileType::Webp], // devis joint par l'artisan : PDF ou photos
             self::DataExport => [FileType::Zip],
             self::Media => [FileType::Jpeg, FileType::Png, FileType::Webp],
             self::ScheduledExport => [FileType::Csv],

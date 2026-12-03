@@ -30,12 +30,14 @@ final readonly class MandatoryMentionsChecker
                     ? new MentionCheck($mention, true, $mention->label())
                     : new MentionCheck($mention, false, $mention->label(), 'identification de l’entreprise (raison sociale, SIRET, adresse du siège)'),
                 MandatoryMention::DateAndValidity => new MentionCheck($mention, true, \sprintf('Date et durée de validité (%d jours)', $content->conditions->validityDays)),
-                MandatoryMention::DetailedBreakdown => $this->priced($content)
+                MandatoryMention::DetailedBreakdown => $content->documentMode && $this->priced($content)
+                    ? new MentionCheck($mention, true, 'Décompte détaillé : dans votre devis joint')
+                    : ($this->priced($content)
                     ? new MentionCheck($mention, true, $content->vatExempt ? 'Décompte détaillé, prix HT, « TVA non applicable, art. 293 B du CGI »' : $mention->label())
-                    : new MentionCheck($mention, false, $mention->label(), 'décompte détaillé (au moins une ligne chiffrée)'),
+                    : new MentionCheck($mention, false, $mention->label(), $content->documentMode ? 'montant du devis (au moins un montant HT)' : 'décompte détaillé (au moins une ligne chiffrée)')),
                 MandatoryMention::Insurance => $this->insurance($mention, $issuer),
-                MandatoryMention::TravelCosts => $this->travel($content)
-                    ? new MentionCheck($mention, true, $mention->label())
+                MandatoryMention::TravelCosts => $content->documentMode || $this->travel($content)
+                    ? new MentionCheck($mention, true, $content->documentMode ? 'Frais de déplacement : dans votre devis joint' : $mention->label())
                     : new MentionCheck($mention, false, $mention->label(), 'frais de déplacement (ligne « Déplacement », même gratuite, ou mention dans les conditions)'),
                 MandatoryMention::FreeQuote => new MentionCheck($mention, true, $mention->label()),
             };

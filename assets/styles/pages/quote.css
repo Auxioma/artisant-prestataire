@@ -93,4 +93,40 @@
     @media (min-width: 1280px) {
         .tm-qedit__top { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
     }
+
+    /* Devis joint (PDF ou photos du devis de l'artisan) : choix du mode, dépôt, fichiers, montants par taux. Le mode
+       choisi masque ce qui ne le concerne pas (:has, sans JavaScript ; sans :has, tout reste affiché et fonctionne). */
+    .tm-qedit__mode { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-3); margin: 0; padding: 0; border: 0; min-width: 0; }
+    .tm-qedit__mode-title { margin-bottom: var(--space-2); padding: 0; color: var(--tm-navy); font: var(--type-label); }
+    .tm-qedit__mode-choice { display: flex; align-items: flex-start; gap: var(--space-3); padding: 16px; border: 1px solid var(--tm-line); border-radius: 14px; background: var(--color-surface); cursor: pointer; }
+    .tm-qedit__mode-choice:has(input:checked) { border-color: var(--tm-blue); background: var(--tm-blue-soft); }
+    .tm-qedit__mode-choice:has(input:focus-visible) { box-shadow: var(--focus-ring); }
+    .tm-qedit__mode-choice input { margin-top: 3px; accent-color: var(--tm-blue); }
+    .tm-qedit__mode-choice span { display: grid; gap: 2px; }
+    .tm-qedit__mode-choice strong { color: var(--tm-navy); }
+    .tm-qedit__mode-choice small { color: var(--color-text-muted); font-size: 13px; }
+    .tm-qedit:has(input[name="mode"][value="document"]:checked) [data-qedit-only="form"] { display: none; }
+    .tm-qedit:has(input[name="mode"][value="form"]:checked) [data-qedit-only="document"] { display: none; }
+
+    .tm-qedoc__files { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+    .tm-qedoc__file { display: flex; align-items: center; gap: var(--space-3); padding: 10px 12px; border: 1px solid var(--tm-line); border-radius: 10px; color: var(--tm-navy); }
+    .tm-qedoc__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tm-qedoc__state { font-size: 13px; color: var(--color-text-muted); }
+    .tm-qedoc__file[data-status="available"] .tm-qedoc__state { color: var(--color-success-text, var(--tm-navy)); }
+    .tm-qedoc__file[data-status="rejected"] .tm-qedoc__state { color: var(--color-danger-text); }
+    .tm-qedoc__remove { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border: 0; border-radius: var(--radius-pill); background: none; color: var(--color-danger-text); font: var(--type-label); cursor: pointer; }
+    .tm-qedoc__remove:hover { background: var(--color-surface-section); }
+    .tm-qedoc__drop { display: grid; justify-items: center; gap: 4px; padding: 24px 16px; border: 2px dashed var(--tm-line); border-radius: 14px; background: var(--color-surface-section); color: var(--tm-navy); text-align: center; cursor: pointer; }
+    .tm-qedoc__drop:hover, .tm-qedoc:has(#documents:focus-visible) .tm-qedoc__drop { border-color: var(--tm-blue); }
+    .tm-qedoc__drop small { color: var(--color-text-muted); font-size: 13px; }
+    .tm-qedoc.is-busy .tm-qedoc__drop { cursor: progress; opacity: .6; }
+    /* « Joindre » : envoi sans JavaScript ; avec JavaScript, le choix des fichiers suffit. */
+    .tm-qedoc__join { justify-self: start; padding: 8px 16px; border: 1px solid var(--tm-blue); border-radius: var(--radius-pill); background: var(--color-surface); color: var(--tm-blue); font: var(--type-label); cursor: pointer; }
+    .tm-qedoc[data-quote-document-ready] .tm-qedoc__join { display: none; }
+    .tm-qedoc__subtitle { margin: var(--space-2) 0 0; color: var(--tm-navy); font-size: 16px; }
+    .tm-qedoc__amounts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-3); }
+    .tm-qedoc__amounts .tm-field__control { position: relative; }
+    .tm-qedoc__amounts .tm-field__input { padding-right: 56px; }
+    .tm-qedoc__unit { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--color-text-muted); font-size: 13px; pointer-events: none; }
+    .tm-qedoc__wide { grid-column: 1 / -1; }
 }

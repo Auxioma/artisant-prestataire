@@ -1,6 +1,7 @@
 {#-
     PR04.4 — PDF du devis (dompdf, CSS 2.1, ADR-0015) : couleurs neutres, logo de l'artisan, pied « Devis transmis via
     TrouveMoi.com ». Couleurs : `PdfPalette` (un PDF n'a pas accès aux jetons CSS du site).
+    Devis joint en photos (`d.pageImages`) : cette page sert de récapitulatif, les pages photographiées suivent.
 -#}
 {%- set c = d.content -%}
 {%- set t = c.totals -%}
@@ -33,6 +34,8 @@
     .signature td { width: 50%; vertical-align: top; }
     .sign-area { height: 24mm; }
     .watermark { position: fixed; top: 110mm; left: 10mm; width: 190mm; text-align: center; font-size: 48pt; color: {{ palette.watermark }}; transform: rotate(-30deg); z-index: -1000; opacity: 0.55; }
+    .page-image { page-break-before: always; text-align: center; }
+    .page-image img { max-width: 182mm; max-height: 250mm; }
     .footer { position: fixed; bottom: -12mm; left: 0; right: 0; text-align: center; font-size: 7pt; color: {{ palette.footer }}; }
 </style>
 </head>
@@ -62,6 +65,7 @@
 </table>
 
 <h2>Objet : {{ c.subject }}</h2>
+{% if c.documentMode %}<p class="box"><strong>Le détail de ce devis figure dans le document établi par {{ d.issuer.name }}{{ d.pageImages is not empty ? ', aux pages suivantes' : '' }}.</strong> Ce récapitulatif en reprend les montants.</p>{% endif %}
 
 <table class="lines">
     <thead><tr><th>Désignation</th><th class="num">Qté</th><th>Unité</th><th class="num">PU HT</th><th class="num">Remise</th>{% if not c.vatExempt %}<th class="num">TVA</th>{% endif %}<th class="num">Total HT</th></tr></thead>
@@ -120,5 +124,8 @@
         <td class="box"><p class="muted">Le client : date et signature précédées de la mention « Bon pour accord »</p><div class="sign-area"></div></td>
     </tr>
 </table>
+{% for page in d.pageImages %}
+    <div class="page-image"><img src="{{ page }}" alt="Page {{ loop.index }} du devis"></div>
+{% endfor %}
 </body>
 </html>

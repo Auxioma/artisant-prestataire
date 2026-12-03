@@ -5,12 +5,16 @@
     Envoi : bouton « Envoyer le devis » (22:290) et modale de confirmation (74:121) ; devis envoyé en lecture seule, avec
     « Modifier le devis » (PR05 167:1749 ; révision RG-102) et « Retirer le devis » (RG-103, avant consultation).
     Écarts : P-79, P-82, P-84.
+    Deux façons d'établir le devis : le formulaire (lignes), ou « Joindre mon devis » — le PDF ou les photos du devis fait
+    dans le logiciel de l'artisan, avec seulement l'objet et les montants HT par taux (totaux, comparaison, e-mails).
 -#}
 {% extends 'pro/_space.html.twig' %}
 {% set space_active = 'quotes' %}
 {% block title %}{{ sent ? 'Devis ' ~ view.number : (revising ? 'Modifier le devis ' ~ view.number : 'Créer un devis') }} — Espace pro — TrouveMoi{% endblock %}
 {% set c = view.content %}
 {% set p = posted %}
+{% set document_mode = p is not null ? (p.mode ?? '') == 'document' : (c and c.documentMode) %}
+{% set document_url = path('pro_quote_document', {demande: view.request.id} + (revising ? {reviser: 1} : {})) %}
 {% macro field(p, key, current) %}{{ p is not null ? (p[key] ?? '') : current }}{% endmacro %}
 {% macro row(i, line, p, line_types, vat_rates, vat_default) %}
     {% set src = p is not null ? (p.lines[i] ?? {}) : null %}
@@ -46,7 +50,7 @@
 {% endmacro %}
 {% import _self as m %}
 {% block space_content %}
-<form class="tm-qedit" method="post" action="{{ path(revising ? 'pro_quote_revise' : 'pro_quote_new', {demande: view.request.id}) }}" data-turbo="false"
+<form class="tm-qedit" method="post" enctype="multipart/form-data" action="{{ path(revising ? 'pro_quote_revise' : 'pro_quote_new', {demande: view.request.id}) }}" data-turbo="false"
       data-controller="quote-editor" data-quote-editor-url-value="{{ path(revising ? 'pro_quote_revise_preview' : 'pro_quote_autosave', {demande: view.request.id}) }}"{% if revising %} data-quote-editor-revision-value="true"{% endif %}{% if view.issuer.vatExempt %} data-quote-editor-vat-exempt-value="true"{% endif %} data-action="input->quote-editor#changed change->quote-editor#changed">
     <input type="hidden" name="_token" value="{{ csrf_token(csrf_id) }}">
     <nav class="tm-qedit__crumbs" aria-label="Fil d’Ariane"><a href="{{ path('pro_requests') }}">Demandes</a><span aria-hidden="true">/</span>{% if tm_route_exists('pro_request') %}<a href="{{ path('pro_request', {id: view.request.id}) }}">{{ view.request.title }}</a>{% else %}<span>{{ view.request.title }}</span>{% endif %}</nav>
@@ -89,6 +93,14 @@
     <legend class="tm-visually-hidden">{{ sent ? 'Contenu du devis envoyé' : 'Contenu du devis' }}</legend>
     {% if error %}<p class="tm-field__error tm-qedit__error" role="alert"><twig:Icon name="alert" size="xs" />{{ error }}</p>{% endif %}
     <p class="tm-qedit__error" role="alert" data-quote-editor-target="error" hidden></p>
+
+    <fieldset class="tm-qedit__mode">
+        <legend class="tm-qedit__mode-title">Comment souhaitez-vous établir votre devis ?</legend>
+        <label class="tm-qedit__mode-choice"><input type="radio" name="mode" value="form"{{ document_mode ? '' : ' checked' }}>
+            <span><strong>Remplir le devis ici</strong><small>Lignes, totaux et PDF calculés pour vous.</small></span></label>
+        <label class="tm-qedit__mode-choice"><input type="radio" name="mode" value="document"{{ document_mode ? ' checked' }}>
+            <span><strong>Joindre mon devis</strong><small>Le PDF ou les photos du devis fait avec votre logiciel ou sur papier.</small></span></label>
+    </fieldset>
 
     <div class="tm-qedit__top">
         <section class="tm-qedit__card" aria-labelledby="montants-title">
@@ -137,13 +149,58 @@
         </aside>
     </div>
 
-    <section class="tm-qedit__card" aria-labelledby="lignes-title">
+    <section class="tm-qedit__card tm-qedoc" aria-labelledby="doc-title" data-qedit-only="document"
+             data-controller="quote-document" data-quote-document-state-url-value="{{ path('pro_quote_document_state', {demande: view.request.id} + (revising ? {reviser: 1} : {})) }}"{% if documents|filter(d => d.status == 'quarantined') is not empty %} data-quote-document-pending-value="true"{% endif %}>
+        <h2 id="doc-title">Votre devis</h2>
+        <p class="tm-caption">Un PDF, ou jusqu’à {{ documents_max }} photos ou captures de ses pages. Les photos sont réunies dans un seul PDF pour le client, après un récapitulatif des montants.</p>
+        {% if documents is not empty %}
+            <ul class="tm-qedoc__files">
+                {% for d in documents %}
+                    <li class="tm-qedoc__file" data-file-id="{{ d.id }}" data-status="{{ d.status }}">
+                        <twig:Icon name="{{ d.image ? 'camera' : 'file' }}" size="sm" class="tm-icon--inherit" />
+                        <span class="tm-qedoc__name" title="{{ d.name }}">{{ d.name }}</span>
+                        <span class="tm-qedoc__state" data-quote-document-target="state">{{ {available: 'Prêt', quarantined: 'Analyse antivirus…', rejected: 'Refusé : retirez-le'}[d.status] ?? '' }}</span>
+                        {% if not sent %}<button type="submit" class="tm-qedoc__remove" name="remove_document" value="{{ d.id }}" formaction="{{ document_url }}" formnovalidate aria-label="Retirer {{ d.name }}"><twig:Icon name="x" size="xs" class="tm-icon--inherit" />Retirer</button>{% endif %}
+                    </li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+        {% if not sent and (documents is empty or (documents|filter(d => not d.image) is empty and documents|length < documents_max)) %}
+            <label class="tm-qedoc__drop" for="documents">
+                <twig:Icon name="upload" class="tm-icon--inherit" />
+                <strong>{{ documents is empty ? 'Choisir mon devis (PDF ou photos)' : 'Ajouter des photos' }}</strong>
+                <small>{{ documents is empty ? 'PDF, JPG, PNG ou WebP' : 'JPG, PNG ou WebP' }} · sur téléphone, vous pouvez photographier le devis papier</small>
+            </label>
+            <input class="tm-visually-hidden" type="file" id="documents" name="documents[]" multiple accept="{{ documents is empty ? 'application/pdf,' : '' }}image/jpeg,image/png,image/webp" data-quote-document-target="input" data-action="change->quote-document#choose">
+            <button type="submit" class="tm-qedoc__join" formaction="{{ document_url }}" formnovalidate data-quote-document-target="submit">Joindre</button>
+            <p class="tm-caption" role="status" aria-live="polite" data-quote-document-target="status"></p>
+        {% endif %}
+
+        <h3 class="tm-qedoc__subtitle">Montants du devis</h3>
+        <p class="tm-caption">Repris de votre document : ils servent au récapitulatif, à la comparaison des devis par le client et aux notifications.</p>
+        {% set doc_amounts = {} %}
+        {% if c and c.documentMode %}{% for l in c.lines %}{% set doc_amounts = doc_amounts|merge({('r' ~ l.vatRate.value): l.unitPriceHt|tm_money(false)}) %}{% endfor %}{% endif %}
+        <div class="tm-qedoc__amounts">
+            {% if view.issuer.vatExempt %}
+                <div class="tm-field"><label class="tm-field__label" for="amount-{{ vat_default }}">Montant total (TVA non applicable)</label>
+                    <div class="tm-field__control"><input class="tm-field__input" id="amount-{{ vat_default }}" name="amounts[{{ vat_default }}]" inputmode="decimal" placeholder="0,00" value="{{ p is not null ? (p.amounts[vat_default] ?? '') : (doc_amounts['r' ~ vat_default] ?? '') }}"><span class="tm-qedoc__unit">€</span></div></div>
+            {% else %}
+                {% for r in vat_rates %}
+                    <div class="tm-field"><label class="tm-field__label" for="amount-{{ r.value }}">Montant HT à {{ r.label() }}</label>
+                        <div class="tm-field__control"><input class="tm-field__input" id="amount-{{ r.value }}" name="amounts[{{ r.value }}]" inputmode="decimal" placeholder="0,00" value="{{ p is not null ? (p.amounts[r.value] ?? '') : (doc_amounts['r' ~ r.value] ?? '') }}"><span class="tm-qedoc__unit">€ HT</span></div></div>
+                {% endfor %}
+                <p class="tm-caption tm-qedoc__wide">Renseignez seulement les taux de votre devis (par exemple 20 % et 10 % pour des travaux de rénovation).</p>
+            {% endif %}
+        </div>
+    </section>
+
+    <section class="tm-qedit__card" aria-labelledby="lignes-title" data-qedit-only="form">
         <h2 id="lignes-title">Lignes du devis</h2>
         <div class="tm-qlines__wrap">
             <table class="tm-qlines">
                 <thead><tr><th scope="col"><span class="tm-visually-hidden">Ordre</span></th><th scope="col">Type</th><th scope="col">Désignation</th><th scope="col">Qté</th><th scope="col">Unité</th><th scope="col">PU HT</th><th scope="col">Remise %</th><th scope="col">TVA</th><th scope="col">Total HT</th><th scope="col"><span class="tm-visually-hidden">Supprimer</span></th></tr></thead>
                 <tbody data-quote-editor-target="lines">
-                    {% set rows = p is not null ? (p.lines ?? []) : (c ? c.lines : [null]) %}
+                    {% set rows = p is not null ? (p.lines ?? []) : (c and not c.documentMode ? c.lines : [null]) %}
                     {% for line in rows %}{{ m.row(loop.index0, p is not null ? null : line, p, line_types, vat_rates, vat_default) }}{% endfor %}
                 </tbody>
             </table>
@@ -177,9 +234,9 @@
     <details class="tm-qedit__card tm-qedit__conditions"{% if p is not null or (c and (c.conditions.guarantees or c.conditions.specialConditions or c.conditions.clientNote or c.globalDiscountBp or c.deposit)) %} open{% endif %}>
         <summary><h2>Conditions et mentions</h2><span class="tm-caption">Remise globale, acompte, début des travaux, paiement, garanties, note au client</span></summary>
         <div class="tm-qedit__grid">
-            <div class="tm-field"><label class="tm-field__label" for="global_discount">Remise globale (%)</label>
+            <div class="tm-field" data-qedit-only="form"><label class="tm-field__label" for="global_discount">Remise globale (%)</label>
                 <div class="tm-field__control"><input class="tm-field__input" id="global_discount" name="global_discount" inputmode="decimal" value="{{ m.field(p, 'global_discount', c and c.globalDiscountBp ? c.globalDiscountBp|tm_decimal(2) : '') }}"></div></div>
-            <div class="tm-field"><label class="tm-field__label" for="deposit_type">Acompte</label>
+            <div class="tm-field" data-qedit-only="form"><label class="tm-field__label" for="deposit_type">Acompte</label>
                 {% set dtype = p is not null ? (p.deposit_type ?? '') : (c and c.deposit ? (c.deposit.percentBp ? 'percent' : 'amount') : '') %}
                 <div class="tm-qedit__deposit">
                     <div class="tm-field__control"><select class="tm-field__input" id="deposit_type" name="deposit_type"><option value="">Aucun</option><option value="percent"{{ dtype == 'percent' ? ' selected' }}>% du TTC</option><option value="amount"{{ dtype == 'amount' ? ' selected' }}>Montant (€)</option></select></div>

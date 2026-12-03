@@ -44,6 +44,12 @@ final readonly class FileReader
         return $file;
     }
 
+    /** Métadonnées d'un fichier (type, état, nom d'origine), quel que soit son état ; aucune lecture du contenu. */
+    public function find(string $id): ?StoredFile
+    {
+        return $this->files->find($id);
+    }
+
     /** État d'un fichier (suivi de l'analyse antivirus) ; null s'il n'existe pas. Aucune lecture du contenu. */
     public function status(string $id): ?FileStatus
     {
