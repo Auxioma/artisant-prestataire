@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace App\Identity\UI\Http;
 
-use Symfony\Component\HttpFoundation\JsonResponse;
-use App\Shared\UI\Http\RequestValue;
-use App\Shared\Domain\Storage\FileStatus;
 use App\Identity\Application\Client\ChangeClientAvatar;
 use App\Identity\Application\Client\ChangeClientType;
 use App\Identity\Application\Client\ClientProfilePage;
@@ -26,8 +23,11 @@ use App\Shared\Application\Settings\SettingKey;
 use App\Shared\Application\Settings\SettingsProvider;
 use App\Shared\Application\Storage\FileReader;
 use App\Shared\Application\Storage\StoredFileNotFound;
+use App\Shared\Domain\Storage\FileStatus;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;

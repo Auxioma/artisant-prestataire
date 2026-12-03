@@ -10,5 +10,5 @@
         {% if isCsrfProtectionEnabled %}<input type="hidden" name="{{ csrfParameterName }}" value="{{ csrf_token(csrfTokenId) }}">{% endif %}
         <twig:Button type="submit" block>Valider</twig:Button>
     </form>
-    <p><a href="{{ logoutPath }}">Annuler et revenir à la connexion</a></p>
+    {{ include('security/_logout_form.html.twig', {firewall: 'admin', class: 'tm-link-button', label: 'Annuler et revenir à la connexion'}) }}
 {% endblock %}

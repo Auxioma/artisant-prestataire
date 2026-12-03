@@ -57,7 +57,7 @@
     <div class="tm-cspace__body">
         <aside class="tm-cspace__aside">
             <nav class="tm-cspace__menu" aria-label="Mon espace client">{{ space.nav(space_items, space_active ?? null, (space_counts ?? {})|merge({messages: tm_unread_messages()})) }}</nav>
-            <a class="tm-cspace__logout" href="{{ logout_path('main') }}"><twig:Icon name="power" size="sm" class="tm-icon--inherit" />Se déconnecter</a>
+            {{ include('security/_logout_form.html.twig', {class: 'tm-cspace__logout', icon: 'power', icon_size: 'sm'}) }}
         </aside>
         <div class="tm-cspace__content">
             {% block space_content %}{% endblock %}
@@ -77,7 +77,7 @@
             <summary class="tm-space__tab"><twig:Icon name="user" class="tm-icon--inherit" />Compte</summary>
             <div class="tm-space__sheet">
                 <nav class="tm-cspace__menu" aria-label="Mon espace client">{{ space.nav(space_items, space_active ?? null, (space_counts ?? {})|merge({messages: tm_unread_messages()})) }}</nav>
-                <a class="tm-cspace__logout" href="{{ logout_path('main') }}"><twig:Icon name="power" size="sm" class="tm-icon--inherit" />Se déconnecter</a>
+                {{ include('security/_logout_form.html.twig', {class: 'tm-cspace__logout', icon: 'power', icon_size: 'sm'}) }}
             </div>
         </details>
     </nav>

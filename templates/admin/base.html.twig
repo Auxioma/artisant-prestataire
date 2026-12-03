@@ -42,7 +42,7 @@
                             <span class="tm-admin__avatar" aria-hidden="true">{{ app.user.name|split(' ')|map(p => p|first)|join|upper|slice(0, 2) }}</span>
                             <span><strong>{{ app.user.name }}</strong><span class="tm-caption">{{ app.user.role.label }}</span></span>
                         </span>
-                        <a class="tm-admin__logout" href="{{ logout_path('admin') }}"><twig:Icon name="logIn" size="sm" class="tm-icon--inherit" />Se déconnecter</a>
+                        {{ include('security/_logout_form.html.twig', {firewall: 'admin', class: 'tm-admin__logout', icon: 'logIn', icon_size: 'sm'}) }}
                     {% endif %}
                 </header>
                 <main id="contenu" tabindex="-1" class="tm-admin__content">

@@ -200,4 +200,26 @@ final class ClientProfilePageTest extends WebTestCase
         self::assertIsString($result['message']);
         self::assertStringContainsString('trop lourde', $result['message']);
     }
+
+    public function testLogoutIsAFormNeverAPrefetchableLinkAndOldLinksAskForConfirmation(): void
+    {
+        $page = $this->client->request('GET', '/espace-client/profil');
+        self::assertCount(0, $page->filter('a[href^="/deconnexion"]'), 'aucun lien GET (préchargé par Turbo au survol)');
+        $logout = $page->filter('form.tm-logout-form')->first();
+        self::assertSame('post', strtolower((string) $logout->attr('method')));
+
+        // Ancien lien sans jeton, encore connecté : confirmation, pas d'erreur 403.
+        $this->client->request('GET', '/deconnexion');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('h1', 'Se déconnecter ?');
+
+        $this->client->submit($this->client->getCrawler()->filter('form.tm-logout-form')->last()->form());
+        self::assertResponseRedirects('/');
+        $this->client->request('GET', '/espace-client/profil');
+        self::assertResponseRedirects();
+
+        // Déjà déconnecté (deuxième onglet, retour arrière) : simple retour à l'accueil.
+        $this->client->request('GET', '/deconnexion');
+        self::assertResponseRedirects('/');
+    }
 }

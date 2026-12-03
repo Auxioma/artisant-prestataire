@@ -1,0 +1,13 @@
+{#- Déconnexion demandée par un ancien lien (GET) ou depuis une page périmée : confirmation en un clic, au lieu d'une erreur 403. -#}
+{% extends 'base.html.twig' %}
+{% block title %}Se déconnecter — TrouveMoi{% endblock %}
+{% block body %}
+<div class="tm-container tm-logout-confirm">
+    <section class="tm-card-panel" aria-labelledby="titre">
+        <h1 id="titre" class="tm-section-title">Se déconnecter ?</h1>
+        <p>Confirmez pour fermer votre session sur cet appareil.</p>
+        {{ include('security/_logout_form.html.twig', {firewall: 'main', class: 'tm-button tm-button--primary', label: 'Me déconnecter'}) }}
+        <p><a href="{{ path('public_home') }}">Rester connecté et revenir à l’accueil</a></p>
+    </section>
+</div>
+{% endblock %}

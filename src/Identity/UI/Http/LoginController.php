@@ -51,7 +51,7 @@ final class LoginController extends AbstractController
     }
 
     /** Le pare-feu intercepte cette route (configuration security.yaml) : ce corps n'est jamais exécuté. */
-    #[Route('/deconnexion', name: 'identity_logout', methods: ['GET'])]
+    #[Route('/deconnexion', name: 'identity_logout', methods: ['GET', 'POST'])]
     public function logout(): never
     {
         throw new \LogicException('Déconnexion gérée par le pare-feu.');
