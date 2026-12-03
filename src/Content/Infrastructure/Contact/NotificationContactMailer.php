@@ -32,6 +32,17 @@ final readonly class NotificationContactMailer implements ContactMailer
         ]));
     }
 
+    public function reply(ContactMessage $message, string $body): void
+    {
+        $this->notifier->notify(new Notification('E-93', $message->email, $message->userId, [
+            'nom' => $message->name,
+            'reference' => $message->reference,
+            'motif' => $message->reason,
+            'reponse' => $body,
+            'extrait' => mb_substr($message->message, 0, self::EXCERPT),
+        ]));
+    }
+
     public function alertSupport(ContactMessage $message): void
     {
         $this->notifier->notify(new Notification('I-03', $this->supportInbox, null, [

@@ -7,6 +7,7 @@ namespace App\Administration\UI\Twig;
 use App\Administration\Domain\Admin\AdminAction;
 use App\Administration\Domain\Admin\AdminModule;
 use App\Shared\Application\Admin\PendingArtisanVerifications;
+use App\Shared\Application\Admin\PendingContactMessages;
 use App\Shared\Application\Admin\PendingRequestModerations;
 use App\Shared\Application\Bus\QueryBus;
 use App\Shared\Application\Moderation\PendingProfileReviews;
@@ -30,6 +31,7 @@ final class AdminNavigationExtension extends AbstractExtension
         'requests' => 'admin_requests',
         'plans' => 'admin_plans',
         'moderation' => 'admin_moderation',
+        'support' => 'admin_support',
         'catalog' => 'admin_catalog',
         'seo' => 'admin_seo',
         'cms' => 'admin_cms',
@@ -75,6 +77,7 @@ final class AdminNavigationExtension extends AbstractExtension
             AdminModule::Artisans => new PendingArtisanVerifications(),
             AdminModule::Requests => new PendingRequestModerations(),
             AdminModule::Moderation => new PendingProfileReviews(),
+            AdminModule::Support => new PendingContactMessages(),
             default => null,
         };
         if (null === $query) {

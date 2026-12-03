@@ -821,3 +821,15 @@
     .tm-vat-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); margin-top: var(--space-4); }
     .tm-vat-add .tm-field { min-width: 12rem; }
 }
+
+/* Messages de contact : liste (non lus en gras), message et réponses dans le panneau latéral. */
+@layer components {
+    .tm-support__unread th a, .tm-support__unread td:first-of-type { font-weight: var(--font-weight-semibold); }
+    .tm-support__email { display: block; overflow-wrap: anywhere; }
+    .tm-support__excerpt { max-width: 32ch; color: var(--color-text-muted); }
+    .tm-support__excerpt .tm-icon { margin-inline-end: var(--space-1); vertical-align: -2px; }
+    .tm-support__body { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+    .tm-support__replies { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+    .tm-support__replies li { padding: var(--space-3); border-radius: var(--radius-sm); background: var(--color-info-bg); }
+    .tm-support__reply { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
+}
