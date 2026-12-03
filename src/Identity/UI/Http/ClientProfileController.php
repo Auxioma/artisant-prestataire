@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Identity\UI\Http;
 
+use Symfony\Component\HttpFoundation\JsonResponse;
+use App\Shared\UI\Http\RequestValue;
+use App\Shared\Domain\Storage\FileStatus;
 use App\Identity\Application\Client\ChangeClientAvatar;
 use App\Identity\Application\Client\ChangeClientType;
 use App\Identity\Application\Client\ClientProfilePage;
@@ -92,14 +95,8 @@ final class ClientProfileController extends AbstractController
         $activity = $this->queries->ask(new ClientActivity($userId));
         \assert($activity instanceof ClientActivityCounts);
         $emailPreferences = $this->queries->ask(new EmailPreferences($userId));
-        $avatarReady = false;
-        if (null !== $profile->avatarFileId) {
-            try {
-                $files->available($profile->avatarFileId);
-                $avatarReady = true;
-            } catch (StoredFileNotFound) {
-            }
-        }
+        $avatarState = self::avatarState($files, $profile->avatarFileId);
+        $avatarReady = 'ready' === $avatarState;
         $radii = $this->settings->intList(SettingKey::SearchRadiusOptions);
         $completion = [
             'Informations personnelles' => null !== $profile->phone,
@@ -123,6 +120,8 @@ final class ClientProfileController extends AbstractController
             'completion' => $completion,
             'completion_percent' => (int) round(100 * \count(array_filter($completion)) / \count($completion)),
             'avatar_ready' => $avatarReady,
+            'avatar_state' => $avatarState,
+            'avatar_max_bytes' => self::uploadLimit(),
             'radius_min' => [] === $radii ? 1 : min($radii),
             'radius_max' => [] === $radii ? 100 : max($radii),
             'radius_default' => $this->settings->int(SettingKey::SearchDefaultRadiusKm),
@@ -130,25 +129,89 @@ final class ClientProfileController extends AbstractController
         ], new Response(status: [] === $errors ? Response::HTTP_OK : Response::HTTP_UNPROCESSABLE_ENTITY));
     }
 
+    /**
+     * Nouvelle photo ou retrait. Depuis la page (JavaScript) : réponse JSON, sans rechargement — aperçu immédiat puis
+     * suivi de l'analyse antivirus (client_profile_avatar_state). Sans JavaScript : redirection et message.
+     */
     #[Route('/photo', name: 'client_profile_avatar', methods: ['POST'])]
-    public function changeAvatar(Request $request): Response
+    public function changeAvatar(Request $request, FileReader $files): Response
     {
+        $json = \in_array('application/json', $request->getAcceptableContentTypes(), true);
+        // Corps supérieur à post_max_size : PHP vide le formulaire (jeton compris) ; le dire plutôt qu'un refus CSRF.
+        if (0 === $request->request->count() && 0 === $request->files->count() && RequestValue::int($request->server, 'CONTENT_LENGTH') > 0) {
+            return $this->avatarResult($json, false, self::tooLarge());
+        }
         $this->assertCsrf($request);
         $file = $request->files->get('avatar');
         $remove = $request->request->getBoolean('remove');
         if (!$remove && !$file instanceof UploadedFile) {
-            $this->addFlash('error', 'Choisissez une photo.');
-
-            return $this->redirectToRoute('client_profile', [], Response::HTTP_SEE_OTHER);
+            return $this->avatarResult($json, false, 'Choisissez une photo.');
+        }
+        if (!$remove && $file instanceof UploadedFile && !$file->isValid()) {
+            return $this->avatarResult($json, false, \in_array($file->getError(), [\UPLOAD_ERR_INI_SIZE, \UPLOAD_ERR_FORM_SIZE], true) ? self::tooLarge() : 'L’envoi de la photo a échoué : réessayez.');
         }
         try {
             $this->commands->dispatch(new ChangeClientAvatar($this->userId(), $remove || !$file instanceof UploadedFile ? null : $file->getPathname(), $file instanceof UploadedFile ? $file->getClientOriginalName() : null));
-            $this->addFlash('success', $remove ? 'Votre photo est retirée.' : 'Votre photo est enregistrée ; elle s’affiche après la vérification antivirus.');
         } catch (ClientProfileRejected $e) {
-            $this->addFlash('error', $e->getMessage());
+            return $this->avatarResult($json, false, $e->getMessage());
         }
+        $state = self::avatarState($files, $this->profile($this->userId())->avatarFileId);
+
+        return $this->avatarResult($json, true, $remove ? 'Votre photo est retirée.' : ('ready' === $state ? 'Votre photo est à jour.' : 'Photo reçue : vérification antivirus en cours, elle s’affiche dans un instant.'), $state);
+    }
+
+    /** Suivi de l'analyse antivirus de la photo (interrogé par la page après l'envoi). */
+    #[Route('/photo/etat', name: 'client_profile_avatar_state', methods: ['GET'])]
+    public function avatarStatus(FileReader $files): JsonResponse
+    {
+        return new JsonResponse(['state' => self::avatarState($files, $this->profile($this->userId())->avatarFileId)], headers: ['Cache-Control' => 'private, no-store']);
+    }
+
+    private function avatarResult(bool $json, bool $ok, string $message, ?string $state = null): Response
+    {
+        if ($json) {
+            return new JsonResponse(['ok' => $ok, 'message' => $message, 'state' => $state], $ok ? Response::HTTP_OK : Response::HTTP_UNPROCESSABLE_ENTITY, ['Cache-Control' => 'no-store']);
+        }
+        $this->addFlash($ok ? 'success' : 'error', $message);
 
         return $this->redirectToRoute('client_profile', [], Response::HTTP_SEE_OTHER);
+    }
+
+    /** ready (affichable) · pending (analyse en cours) · rejected (refusée par l'antivirus) · null (aucune photo). */
+    private static function avatarState(FileReader $files, ?string $fileId): ?string
+    {
+        return match (null === $fileId ? null : $files->status($fileId)) {
+            FileStatus::Available => 'ready',
+            FileStatus::Quarantined => 'pending',
+            FileStatus::Rejected => 'rejected',
+            default => null,
+        };
+    }
+
+    /** Taille maximale acceptée par PHP pour un fichier (upload_max_filesize et post_max_size), en octets. */
+    private static function uploadLimit(): int
+    {
+        $bytes = static function (string $ini): int {
+            $value = trim((string) \ini_get($ini));
+            $number = (int) $value;
+
+            return match (strtolower(substr($value, -1))) {
+                'g' => $number * 1024 ** 3,
+                'm' => $number * 1024 ** 2,
+                'k' => $number * 1024,
+                default => $number,
+            };
+        };
+        $limits = array_filter([$bytes('upload_max_filesize'), $bytes('post_max_size')], static fn (int $b): bool => $b > 0);
+
+        return [] === $limits ? 0 : min($limits);
+    }
+
+    private static function tooLarge(): string
+    {
+        $limit = self::uploadLimit();
+
+        return 'Photo trop lourde'.($limit > 0 ? \sprintf(' (%d Mo au plus)', max(1, intdiv($limit, 1024 ** 2))) : '').' : choisissez une image plus légère.';
     }
 
     /** Photo du titulaire, servie une fois l'analyse antivirus passée. */

@@ -19,6 +19,7 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\DomCrawler\Field\ChoiceFormField;
 use Symfony\Component\DomCrawler\Field\FileFormField;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 /** T-705c1 — C07 « Mon profil » : affichage, enregistrement, refus motivé, préférences e-mail respectées, type de compte. */
 final class ClientProfilePageTest extends WebTestCase
@@ -142,18 +143,61 @@ final class ClientProfilePageTest extends WebTestCase
         $this->client->submit($form);
         $page = $this->client->followRedirect();
         self::assertCount(1, $page->filter('.tm-account__initials'), 'photo en analyse : initiales');
+        self::assertCount(0, $page->filter('.tm-account__photo img:not([hidden])'));
+        self::assertSame('pending', $page->filter('[data-controller="avatar"]')->attr('data-avatar-state-value'), 'la page suit l’analyse');
         $file = DbalValue::string($this->connection->fetchOne('SELECT avatar_file_id FROM identity.client_profile WHERE user_id = :c', ['c' => self::CLIENT]));
         $scan = self::getContainer()->get(ScanQuarantinedFile::class);
         \assert($scan instanceof ScanQuarantinedFile);
         $scan(new FileQuarantined($file, 'client_avatar', new \DateTimeImmutable()));
 
         $page = $this->client->request('GET', '/espace-client/profil');
-        self::assertCount(1, $page->filter('.tm-account__photo img'));
+        self::assertCount(1, $page->filter('.tm-account__photo img:not([hidden])'));
         $this->client->request('GET', '/espace-client/profil/photo');
         self::assertResponseIsSuccessful();
         $this->client->submit($page->selectButton('Retirer la photo')->form());
         self::assertNull($this->connection->fetchOne('SELECT avatar_file_id FROM identity.client_profile WHERE user_id = :c', ['c' => self::CLIENT]));
         $this->client->request('GET', '/espace-client/profil/photo');
         self::assertResponseStatusCodeSame(404);
+    }
+
+    public function testAvatarSentFromThePageAnswersJsonAndReportsTheScan(): void
+    {
+        $page = $this->client->request('GET', '/espace-client/profil');
+        $token = (string) $page->filter('.tm-account__photo form input[name="_token"]')->attr('value');
+        $this->client->request('POST', '/espace-client/profil/photo', ['_token' => $token], ['avatar' => new UploadedFile(StorageSamples::file(StorageSamples::png()), 'photo.png', 'image/png', null, true)], ['HTTP_ACCEPT' => 'application/json']);
+        self::assertResponseIsSuccessful();
+        $result = json_decode((string) $this->client->getResponse()->getContent(), true);
+        self::assertIsArray($result);
+        self::assertSame([true, 'pending'], [$result['ok'], $result['state']]);
+        self::assertIsString($result['message']);
+        self::assertStringContainsString('vérification antivirus', $result['message']);
+
+        $this->client->request('GET', '/espace-client/profil/photo/etat');
+        self::assertSame(['state' => 'pending'], json_decode((string) $this->client->getResponse()->getContent(), true));
+        $file = DbalValue::string($this->connection->fetchOne('SELECT avatar_file_id FROM identity.client_profile WHERE user_id = :c', ['c' => self::CLIENT]));
+        $scan = self::getContainer()->get(ScanQuarantinedFile::class);
+        \assert($scan instanceof ScanQuarantinedFile);
+        $scan(new FileQuarantined($file, 'client_avatar', new \DateTimeImmutable()));
+        $this->client->request('GET', '/espace-client/profil/photo/etat');
+        self::assertSame(['state' => 'ready'], json_decode((string) $this->client->getResponse()->getContent(), true));
+
+        // Refus lisible, sans rechargement : mauvais format.
+        $this->client->request('POST', '/espace-client/profil/photo', ['_token' => $token], ['avatar' => new UploadedFile(StorageSamples::file('%PDF-1.4 pas une image'), 'photo.png', 'image/png', null, true)], ['HTTP_ACCEPT' => 'application/json']);
+        self::assertResponseStatusCodeSame(422);
+        $result = json_decode((string) $this->client->getResponse()->getContent(), true);
+        self::assertIsArray($result);
+        self::assertFalse($result['ok']);
+        self::assertNotSame('', $result['message']);
+    }
+
+    public function testOversizedAvatarPostExplainsTheLimitInsteadOfACsrfRefusal(): void
+    {
+        // Au-delà de post_max_size, PHP livre un formulaire vide (jeton compris) avec un Content-Length non nul.
+        $this->client->request('POST', '/espace-client/profil/photo', [], [], ['HTTP_ACCEPT' => 'application/json', 'CONTENT_LENGTH' => '50000000']);
+        self::assertResponseStatusCodeSame(422);
+        $result = json_decode((string) $this->client->getResponse()->getContent(), true);
+        self::assertIsArray($result);
+        self::assertIsString($result['message']);
+        self::assertStringContainsString('trop lourde', $result['message']);
     }
 }

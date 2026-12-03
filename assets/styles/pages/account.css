@@ -16,6 +16,16 @@
     .tm-account__camera { display: grid; place-items: center; width: 36px; height: 36px; border: 3px solid var(--color-surface); border-radius: 50%; background: var(--tm-blue); color: var(--tm-white); cursor: pointer; }
     .tm-account__photo input:focus-visible + noscript, .tm-account__photo form:focus-within .tm-account__camera { box-shadow: var(--focus-ring); }
     .tm-account__who { display: grid; gap: 6px; min-width: 0; }
+    .tm-account__photo img[hidden], .tm-account__initials[hidden] { display: none; }
+    .tm-account__photo-status { margin: 0; font-size: 13px; color: var(--color-text-muted); }
+    .tm-account__photo-status:empty { display: none; }
+    .tm-account__photo-status.is-error { color: var(--color-danger-text); }
+    .tm-account__spinner { display: none; }
+    .tm-account__photo.is-busy img { opacity: .55; }
+    .tm-account__photo.is-busy .tm-account__spinner { position: absolute; inset: 0; display: block; margin: auto; width: 32px; height: 32px; border: 3px solid var(--color-surface); border-top-color: var(--tm-blue); border-radius: 50%; animation: tm-account-spin .9s linear infinite; pointer-events: none; }
+    .tm-account__photo.is-busy .tm-account__camera { cursor: progress; opacity: .7; }
+    @keyframes tm-account-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .tm-account__photo.is-busy .tm-account__spinner { animation-duration: 2.4s; } }
     .tm-account__name { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 28px; line-height: 36px; font-weight: var(--font-weight-bold); color: var(--tm-navy); overflow-wrap: anywhere; }
     .tm-account__kind { margin: 0; font-size: 16px; color: var(--tm-ink); }
     .tm-account__verified { display: inline-flex; align-items: center; gap: 4px; justify-self: start; padding: 4px 10px; border-radius: var(--radius-pill); background: var(--color-success-bg); color: var(--color-success-text); font-size: 13px; font-weight: var(--font-weight-semibold); }
