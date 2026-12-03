@@ -39,6 +39,8 @@ enum SettingKey: string
     // Devis
     case QuotesMaxPerRequest = 'quotes.max_per_request';
     case QuotesDefaultValidityDays = 'quotes.default_validity_days';
+    case QuoteVatRates = 'vat.quote_rates';
+    case QuoteVatDefaultRate = 'vat.quote_default_rate';
     case QuotesWithdrawRefund = 'quotes.withdraw_refund';
     case QuotesAutoNotifyNotSelected = 'quotes.auto_notify_not_selected';
     case QuotesResendAfterWithdraw = 'quotes.resend_after_withdraw';
@@ -257,6 +259,9 @@ enum SettingKey: string
             self::RankingSponsoredMaxPerPage => $d(T::Integer, 2, 'Positions sponsorisées par page (V2)', 0, 10, proposed: true),
 
             self::SearchDefaultRadiusKm => $d(T::Integer, 30, 'Rayon de recherche par défaut (km)', 1, 500),
+            // Taux de TVA proposés aux artisans dans l'éditeur de devis (points de base), gérés par l'écran « TVA des devis ».
+            self::QuoteVatRates => $d(T::IntegerList, [0, 550, 1000, 2000], 'Taux de TVA proposés dans les devis (points de base)', 0, 10000),
+            self::QuoteVatDefaultRate => $d(T::Integer, 2000, 'Taux de TVA par défaut d’une nouvelle ligne de devis (points de base)', 0, 10000),
             self::SearchRadiusOptions => $d(T::IntegerList, [5, 10, 20, 30, 50, 100], 'Rayons proposés (km)', 1, 500),
             // « À calibrer » (annexe G) : répartition initiale proposée, à confirmer avec le porteur.
             self::SearchWeights => $d(T::WeightMap, ['job' => 0.30, 'distance' => 0.25, 'rating' => 0.20, 'responsiveness' => 0.10, 'completion' => 0.10, 'availability' => 0.05], 'Pondérations de pertinence (RG-020)', choices: ['job', 'distance', 'rating', 'responsiveness', 'completion', 'availability']),

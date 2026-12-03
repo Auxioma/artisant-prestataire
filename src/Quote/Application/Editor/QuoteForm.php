@@ -21,8 +21,11 @@ final class QuoteForm
     private const int MAX_DECIMALS_MONEY = 2;
     private const int MAX_DECIMALS_QUANTITY = 3;
 
-    /** @param array<string, mixed> $input */
-    public static function content(array $input, bool $vatExempt, int $defaultValidityDays): QuoteContent
+    /**
+     * @param array<string, mixed> $input
+     * @param list<int>            $acceptedVatBp taux acceptés (points de base) ; vide : tout taux valide
+     */
+    public static function content(array $input, bool $vatExempt, int $defaultValidityDays, array $acceptedVatBp = [], int $defaultVatBp = VatRate::STANDARD): QuoteContent
     {
         $lines = [];
         foreach (\is_array($input['lines'] ?? null) ? $input['lines'] : [] as $raw) {
@@ -42,7 +45,7 @@ final class QuoteForm
                 self::text($raw, 'unit'),
                 $type->isPriced() ? self::decimal(self::text($raw, 'unit_price') ?? '0', self::MAX_DECIMALS_MONEY, 'Prix unitaire invalide.') : 0,
                 $type->isPriced() ? self::percent(self::text($raw, 'discount')) : 0,
-                VatRate::tryFrom((int) (self::text($raw, 'vat') ?? (string) VatRate::Standard->value)) ?? VatRate::Standard,
+                $type->isPriced() ? self::vat(self::text($raw, 'vat'), $acceptedVatBp, $defaultVatBp) : VatRate::of($defaultVatBp),
             );
         }
         $depositValue = self::text($input, 'deposit_value');
@@ -84,6 +87,19 @@ final class QuoteForm
         [$int, $frac] = array_pad(explode('.', $normalized), 2, '');
 
         return (int) $int * 10 ** $decimals + (int) str_pad($frac, $decimals, '0');
+    }
+
+    /** @param list<int> $accepted */
+    private static function vat(?string $value, array $accepted, int $default): VatRate
+    {
+        if (null === $value) {
+            return VatRate::of($default);
+        }
+        if (!ctype_digit($value) || ([] !== $accepted && !\in_array((int) $value, $accepted, true))) {
+            throw new QuoteRuleViolation('Taux de TVA non proposé : choisissez un taux de la liste.');
+        }
+
+        return VatRate::of((int) $value);
     }
 
     /** « 5 » ou « 5,5 % » → points de base (5 % = 500). */

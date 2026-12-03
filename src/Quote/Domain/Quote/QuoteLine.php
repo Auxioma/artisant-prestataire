@@ -22,6 +22,7 @@ final readonly class QuoteLine
     public string $label;
     public ?string $description;
     public ?string $unit;
+    public VatRate $vatRate;
 
     public function __construct(
         public LineType $type,
@@ -31,8 +32,9 @@ final readonly class QuoteLine
         ?string $unit = null,
         public int $unitPriceHt = 0,
         public int $discountBp = 0,
-        public VatRate $vatRate = VatRate::Standard,
+        ?VatRate $vatRate = null,
     ) {
+        $this->vatRate = $vatRate ?? VatRate::standard();
         $label = trim($label);
         if ('' === $label || mb_strlen($label) > self::LABEL_MAX) {
             throw new QuoteRuleViolation(self::LINE_MESSAGE);

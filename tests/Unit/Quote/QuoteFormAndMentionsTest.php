@@ -10,7 +10,6 @@ use App\Quote\Domain\Mention\MandatoryMention;
 use App\Quote\Domain\Mention\MandatoryMentionsChecker;
 use App\Quote\Domain\Quote\LineType;
 use App\Quote\Domain\Quote\QuoteRuleViolation;
-use App\Quote\Domain\Quote\VatRate;
 use PHPUnit\Framework\TestCase;
 
 /** PR04 — saisie au format français ; RG-120 — mentions obligatoires. */
@@ -35,13 +34,23 @@ final class QuoteFormAndMentionsTest extends TestCase
         ], false, 30);
         self::assertCount(3, $content->lines, 'ligne vide ignorée');
         self::assertSame(LineType::Section, $content->lines[0]->type);
-        self::assertSame([8000, 5500, VatRate::Intermediate], [$content->lines[1]->quantityMilli, $content->lines[1]->unitPriceHt, $content->lines[1]->vatRate]);
+        self::assertSame([8000, 5500, 1000], [$content->lines[1]->quantityMilli, $content->lines[1]->unitPriceHt, $content->lines[1]->vatRate->value]);
         self::assertSame(500, $content->lines[2]->discountBp);
         self::assertSame([45, 500], [$content->conditions->validityDays, $content->globalDiscountBp]);
         self::assertNotNull($content->deposit);
 
         $this->expectExceptionMessage('Prix unitaire invalide.');
         QuoteForm::content(['subject' => 'X', 'lines' => [['type' => 'labour', 'label' => 'Pose', 'unit_price' => '12,345']]], false, 30);
+    }
+
+    public function testVatRateOutsideTheOfferedListIsRefusedAndMissingOneTakesTheDefault(): void
+    {
+        $content = QuoteForm::content(['subject' => 'X', 'lines' => [['type' => 'labour', 'label' => 'Pose', 'unit_price' => '10']]], false, 30, [2000, 850], 850);
+        self::assertSame(850, $content->lines[0]->vatRate->value, 'taux par défaut administré');
+        self::assertSame('8,5 %', $content->lines[0]->vatRate->label());
+
+        $this->expectException(QuoteRuleViolation::class);
+        QuoteForm::content(['subject' => 'X', 'lines' => [['type' => 'labour', 'label' => 'Pose', 'unit_price' => '10', 'vat' => '1000']]], false, 30, [2000, 850], 850);
     }
 
     public function testMentionsAreCheckedAndMissingOnesListed(): void

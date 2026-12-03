@@ -33,7 +33,8 @@ final class SettingRubric
         'maintenance' => ['Maintenance', ['site.']],
         'rgpd' => ['RGPD (conservation)', ['gdpr.', 'audit.', 'documents.retention', 'requests.retention', 'requests.draft_retention', 'messages.retention']],
     ];
-    private const array EXCLUDED = ['seo.'];
+    /** SEO : BO12 ; TVA des devis : écran dédié (AdminVatRatesController). */
+    private const array EXCLUDED = ['seo.', 'vat.'];
 
     /** Rubriques prioritaires pour les clés partagées (conservation avant thème métier). */
     private const array PRIORITY = ['rgpd', 'sms'];
