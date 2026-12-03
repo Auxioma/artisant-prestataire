@@ -833,3 +833,16 @@
     .tm-support__replies li { padding: var(--space-3); border-radius: var(--radius-sm); background: var(--color-info-bg); }
     .tm-support__reply { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
 }
+
+/* Fiches client et artisan complètes : formulaires de correction par un administrateur. */
+@layer components {
+    .tm-admin-edit { display: grid; gap: var(--space-4); margin-top: var(--space-3); }
+    .tm-admin-edit__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--space-3) var(--space-4); }
+    .tm-admin-edit__set { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: 0; padding: 0; border: 0; }
+    .tm-admin-edit__set legend { width: 100%; margin-bottom: var(--space-2); }
+    .tm-admin-edit--inline { grid-template-columns: minmax(14rem, 28rem) auto; align-items: end; }
+    .tm-admin-edit > .tm-button { justify-self: start; }
+    .tm-admin-section { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
+    .tm-admin-section:first-of-type { margin-top: var(--space-3); padding-top: 0; border-top: 0; }
+    @media (max-width: 40rem) { .tm-admin-edit--inline { grid-template-columns: 1fr; } }
+}

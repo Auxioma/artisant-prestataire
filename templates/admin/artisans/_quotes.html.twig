@@ -1,0 +1,22 @@
+{#- Fiche artisan : derniers devis établis (version en cours). -#}
+<section class="tm-admin-panel" aria-labelledby="devis-titre">
+    <h2 id="devis-titre" class="tm-card-title">Devis ({{ quotes.total }})</h2>
+    <div class="tm-admin-table-wrap">
+        <table class="tm-admin-table">
+            <thead><tr><th scope="col">Devis</th><th scope="col">Statut</th><th scope="col">Montant TTC</th><th scope="col">Envoyé le</th></tr></thead>
+            <tbody>
+            {% for q in quotes.items %}
+                <tr>
+                    <th scope="row">{% if is_granted('admin.requests.view') %}<a href="{{ path('admin_requests', {demande: q.request_id}) }}">{{ q.subject }}</a>{% else %}{{ q.subject }}{% endif %}<span class="tm-caption tm-support__email">{{ q.number ?? 'Brouillon' }}</span></th>
+                    <td>{{ q.status_label }}</td>
+                    <td>{{ q.ttc|tm_money }}</td>
+                    <td>{{ q.sent_at ? q.sent_at|date('d/m/Y', 'Europe/Paris') : '—' }}</td>
+                </tr>
+            {% else %}
+                <tr><td colspan="4">Aucun devis.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if quotes.total > quotes.items|length %}<p class="tm-caption">Les {{ quotes.items|length }} plus récents sont affichés.</p>{% endif %}
+</section>

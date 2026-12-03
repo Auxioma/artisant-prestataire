@@ -46,6 +46,7 @@
                 <h2 id="fiche-titre" class="tm-card-title">{{ record.status == 'anonymized' ? 'Compte supprimé' : record.name }}</h2>
                 <a class="tm-users__close" href="{{ path('admin_clients', filters|merge({page: page.page})) }}" aria-label="Fermer la fiche"><twig:Icon name="x" size="sm" class="tm-icon--inherit" /></a>
                 <p class="tm-caption">Client depuis le {{ record.created_at|date('d/m/Y', 'Europe/Paris') }}</p>
+                <twig:Button variant="secondary" href="{{ path('admin_clients_show', {id: record.id}) }}" icon="arrowR" block>Ouvrir la fiche complète</twig:Button>
                 <p>{{ m.status(record.status, status_labels, status_variants) }}{% if record.verified %} <twig:Badge variant="verified">E-mail vérifié</twig:Badge>{% endif %}</p>
             </header>
             <dl class="tm-facts">
@@ -56,7 +57,6 @@
                 <div><dt>Documents acceptés</dt><dd>{% for l in record.legal %}{{ l.type|upper }} v{{ l.version }}{{ not loop.last ? ' · ' }}{% else %}—{% endfor %}</dd></div>
                 <div><dt>Newsletter</dt><dd>{{ record.newsletter ? 'oui' : 'non' }}</dd></div>
                 <div><dt>Cookies</dt><dd>{{ record.cookies ? 'choix enregistré' : 'aucun choix' }}</dd></div>
-                <div><dt>Demandes / devis / avis</dt><dd>Avec les lots Demandes et Avis</dd></div>
             </dl>
             <h3 class="tm-card-title">Appareils de connexion</h3>
             <ul class="tm-verif__history">

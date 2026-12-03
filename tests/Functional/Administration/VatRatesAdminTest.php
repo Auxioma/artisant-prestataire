@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Administration;
 
 use App\Administration\Infrastructure\Settings\DbalSettingsProvider;
 use App\Quote\Application\Vat\OfferedVatRates;
+use App\Shared\Infrastructure\Persistence\DbalValue;
 use App\Tests\Support\AdminSession;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -68,8 +69,8 @@ final class VatRatesAdminTest extends WebTestCase
 
         $page = $this->post($this->actions($page, 900)->form(), 'delete');
         self::assertSame(['20 %', '10 %', '5,5 %', '0 %'], $this->rates($page));
-        self::assertSame('2000', (string) $this->connection->fetchOne("SELECT value FROM admin.setting WHERE key = 'vat.quote_default_rate'"), 'taux retiré : le plus élevé devient le taux par défaut');
-        self::assertSame(3, (int) $this->connection->fetchOne("SELECT count(*) FROM admin.audit_log WHERE action = 'administration.setting_changed' AND subject_id = 'vat.quote_rates'"), 'ajout, modification, retrait journalisés');
+        self::assertSame('2000', DbalValue::string($this->connection->fetchOne("SELECT value FROM admin.setting WHERE key = 'vat.quote_default_rate'")), 'taux retiré : le plus élevé devient le taux par défaut');
+        self::assertSame(3, DbalValue::int($this->connection->fetchOne("SELECT count(*) FROM admin.audit_log WHERE action = 'administration.setting_changed' AND subject_id = 'vat.quote_rates'")), 'ajout, modification, retrait journalisés');
     }
 
     public function testInvalidRateAndLastRateAreRefused(): void

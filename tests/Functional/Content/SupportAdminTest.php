@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Content;
 
+use App\Shared\Infrastructure\Persistence\DbalValue;
 use App\Tests\Support\AdminSession;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -81,7 +82,7 @@ final class SupportAdminTest extends WebTestCase
         self::assertStringContainsString('CT-TEST-0001', (string) $email->getSubject());
 
         self::assertSame('answered', $this->connection->fetchOne('SELECT status FROM content.contact_message WHERE id = :id', ['id' => self::MESSAGE]));
-        self::assertSame(1, (int) $this->connection->fetchOne("SELECT count(*) FROM admin.audit_log WHERE action = 'content.contact_replied' AND subject_id = :id", ['id' => self::MESSAGE]));
+        self::assertSame(1, DbalValue::int($this->connection->fetchOne("SELECT count(*) FROM admin.audit_log WHERE action = 'content.contact_replied' AND subject_id = :id", ['id' => self::MESSAGE])));
         $after = $this->client->followRedirect();
         self::assertStringContainsString('le devis est dans « Mes demandes »', $after->filter('.tm-support__replies')->text());
         self::assertStringContainsString('Admin super_admin', $after->filter('.tm-support__replies')->text(), 'signature : nom de l’administrateur');
