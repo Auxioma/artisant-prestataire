@@ -1,0 +1,171 @@
+{#-
+    Fiche artisan : correction par un administrateur, section par section (mêmes règles que les écrans de l'artisan).
+    Une section refusée se rouvre avec la saisie et le message d'erreur. Chaque correction est journalisée.
+-#}
+{% set err = error_section %}
+{% set posted = app.request.request.all %}
+{% set token = csrf_token('admin_artisan_edit_' ~ dossier.profileId) %}
+{% set action = path('admin_artisans_edit', {id: dossier.profileId}) %}
+{% macro alert(section, err, error) %}{% if err == section and error %}<div class="tm-form-alert" role="alert"><twig:Icon name="alert" size="sm" class="tm-icon--inherit" /><p>{{ error }}</p></div>{% endif %}{% endmacro %}
+{% import _self as e %}
+<section class="tm-admin-panel" aria-labelledby="modifier-titre">
+    <h2 id="modifier-titre" class="tm-card-title">Modifier la fiche</h2>
+    <p class="tm-caption">Chaque section s’enregistre séparément, avec les règles appliquées à l’artisan ; la correction est journalisée (section concernée, sans les valeurs). Le profil public et la recherche sont mis à jour aussitôt.</p>
+
+    {% if dossier.company.siret %}
+    {% set v = err == 'company' ? posted : {company: dossier.company.company, trade: dossier.company.trade, legal: dossier.company.legal, ape: dossier.company.ape, vat_status: dossier.company.vat_status ?? 'assujetti', vat: dossier.company.vat, street: dossier.company.street, postal: dossier.company.postal, city: dossier.company.city} %}
+    <details class="tm-admin-section" id="modifier-company"{{ err == 'company' ? ' open' }}>
+        <summary class="tm-card-title">Entreprise</summary>
+        {{ e.alert('company', err, error) }}
+        <form method="post" action="{{ action }}" class="tm-admin-edit" data-turbo="false">
+            <input type="hidden" name="_token" value="{{ token }}"><input type="hidden" name="section" value="company">
+            <p class="tm-caption">SIRET {{ dossier.company.siret }} : il ne se modifie pas (identifiant vérifié de l’entreprise).</p>
+            <div class="tm-admin-edit__grid">
+                <twig:Field id="company" name="company" label="Raison sociale" value="{{ v.company }}" required maxlength="160" />
+                <twig:Field id="trade" name="trade" label="Nom commercial" value="{{ v.trade }}" maxlength="160" />
+                <twig:Field id="legal" name="legal" label="Forme juridique" value="{{ v.legal }}" maxlength="80" />
+                <twig:Field id="ape" name="ape" label="Code APE" value="{{ v.ape }}" maxlength="10" />
+                <twig:Field id="street" name="street" label="Adresse du siège" value="{{ v.street }}" maxlength="160" />
+                <twig:Field id="postal" name="postal" label="Code postal du siège" value="{{ v.postal }}" inputmode="numeric" maxlength="5" />
+                <twig:Field id="city" name="city" label="Ville du siège" value="{{ v.city }}" maxlength="100" />
+            </div>
+            <fieldset class="tm-admin-edit__set">
+                <legend class="tm-field__label">Régime de TVA</legend>
+                <label class="tm-check"><input class="tm-check__input" type="radio" name="vat_status" value="assujetti"{{ v.vat_status != 'franchise' ? ' checked' }}><span>Assujetti à la TVA</span></label>
+                <label class="tm-check"><input class="tm-check__input" type="radio" name="vat_status" value="franchise"{{ v.vat_status == 'franchise' ? ' checked' }}><span>Franchise en base (pas de TVA sur les devis)</span></label>
+            </fieldset>
+            <div class="tm-admin-edit__grid"><twig:Field id="vat" name="vat" label="N° de TVA intracommunautaire (assujetti)" value="{{ v.vat }}" maxlength="20" /></div>
+            <twig:Button type="submit" icon="check" iconPosition="start">Enregistrer l’entreprise</twig:Button>
+        </form>
+    </details>
+    {% endif %}
+
+    {% if account %}
+    {% set v = err == 'identity' ? posted : {firstName: account.firstName, lastName: account.lastName, phone: phone} %}
+    <details class="tm-admin-section" id="modifier-identity"{{ err in ['identity', 'email'] ? ' open' }}>
+        <summary class="tm-card-title">Dirigeant et adresse e-mail</summary>
+        {{ e.alert('identity', err, error) }}
+        <form method="post" action="{{ action }}" class="tm-admin-edit" data-turbo="false">
+            <input type="hidden" name="_token" value="{{ token }}"><input type="hidden" name="section" value="identity">
+            <div class="tm-admin-edit__grid">
+                <twig:Field id="firstName" name="firstName" label="Prénom" value="{{ v.firstName }}" required maxlength="50" />
+                <twig:Field id="lastName" name="lastName" label="Nom" value="{{ v.lastName }}" required maxlength="50" />
+                <twig:Field id="phone" name="phone" type="tel" label="Téléphone" value="{{ v.phone }}" help="{{ phone ? 'Numéro actuel affiché.' : 'Numéro non affiché (compte pas encore actif).' }} Laisser vide pour ne pas le changer." />
+            </div>
+            <twig:Button type="submit" icon="check" iconPosition="start">Enregistrer le dirigeant</twig:Button>
+        </form>
+        {{ e.alert('email', err, error) }}
+        <form method="post" action="{{ action }}" class="tm-admin-edit tm-admin-edit--inline" data-turbo="false">
+            <input type="hidden" name="_token" value="{{ token }}"><input type="hidden" name="section" value="email">
+            <twig:Field id="email" name="email" type="email" label="Nouvelle adresse e-mail" value="{{ err == 'email' ? posted.email ?? '' : '' }}" required help="Un lien de confirmation est envoyé à la nouvelle adresse ; l’actuelle ({{ account.email }}) reste active jusqu’au clic." />
+            <twig:Button type="submit" variant="secondary" icon="send" iconPosition="start">Envoyer le lien de confirmation</twig:Button>
+        </form>
+    </details>
+    {% endif %}
+
+    {% if job_categories is not empty and profile %}
+    {% set chosen = err == 'jobs' ? posted.jobs ?? [] : profile.jobIds %}
+    {% set main = err == 'jobs' ? posted.main ?? null : profile.mainJobId %}
+    <details class="tm-admin-section" id="modifier-jobs"{{ err == 'jobs' ? ' open' }}>
+        <summary class="tm-card-title">Métiers</summary>
+        {{ e.alert('jobs', err, error) }}
+        <form method="post" action="{{ action }}" class="tm-admin-edit" data-turbo="false">
+            <input type="hidden" name="_token" value="{{ token }}"><input type="hidden" name="section" value="jobs">
+            {% for category, jobs in job_categories %}
+                <fieldset class="tm-admin-edit__set">
+                    <legend class="tm-field__label">{{ category }}</legend>
+                    {% for j in jobs %}<label class="tm-check"><input class="tm-check__input" type="checkbox" name="jobs[]" value="{{ j.id }}"{{ j.id in chosen ? ' checked' }}><span>{{ j.name }}</span></label>{% endfor %}
+                </fieldset>
+            {% endfor %}
+            {% set selected_jobs = [] %}
+            {% for jobs in job_categories %}{% for j in jobs %}{% if j.id in chosen %}{% set selected_jobs = selected_jobs|merge([j]) %}{% endif %}{% endfor %}{% endfor %}
+            <div class="tm-field">
+                <label class="tm-field__label" for="main">Métier principal</label>
+                <div class="tm-field__control"><select class="tm-field__input" id="main" name="main">
+                    {% for j in selected_jobs %}<option value="{{ j.id }}"{{ j.id == main ? ' selected' }}>{{ j.name }}</option>{% endfor %}
+                </select></div>
+                <p class="tm-field__help">Parmi les métiers cochés ; si le métier principal est décoché, le premier coché le remplace.</p>
+            </div>
+            <twig:Button type="submit" icon="check" iconPosition="start">Enregistrer les métiers</twig:Button>
+        </form>
+    </details>
+    {% endif %}
+
+    {% if profile %}
+    {% set pr = profile.presentation %}
+    {% set v = err == 'presentation' ? posted : {trade_name: profile.tradeName, slogan: pr.slogan, description: pr.description, strengths: pr.strengths, languages: pr.languages, years: pr.yearsExperience, clients: pr.clients} %}
+    <details class="tm-admin-section" id="modifier-presentation"{{ err == 'presentation' ? ' open' }}>
+        <summary class="tm-card-title">Présentation</summary>
+        {{ e.alert('presentation', err, error) }}
+        <form method="post" action="{{ action }}" class="tm-admin-edit" data-turbo="false">
+            <input type="hidden" name="_token" value="{{ token }}"><input type="hidden" name="section" value="presentation">
+            <div class="tm-admin-edit__grid">
+                <twig:Field id="trade_name" name="trade_name" label="Nom commercial affiché" value="{{ v.trade_name }}" maxlength="160" />
+                <twig:Field id="slogan" name="slogan" label="Accroche" value="{{ v.slogan }}" maxlength="{{ limits.slogan }}" />
+                <twig:Field id="years" name="years" type="number" label="Années d’expérience" value="{{ v.years }}" />
+            </div>
+            <div class="tm-field">
+                <label class="tm-field__label" for="description">Présentation</label>
+                <div class="tm-field__control"><textarea class="tm-field__input tm-field__textarea" id="description" name="description" rows="6" maxlength="{{ limits.description }}">{{ v.description }}</textarea></div>
+            </div>
+            <fieldset class="tm-admin-edit__set">
+                <legend class="tm-field__label">Points forts ({{ limits.strengths }} au plus)</legend>
+                <div class="tm-admin-edit__grid">
+                    {% for i in 0..(limits.strengths - 1) %}<div class="tm-field__control"><input class="tm-field__input" name="strengths[]" value="{{ v.strengths[i] ?? '' }}" aria-label="Point fort {{ i + 1 }}"></div>{% endfor %}
+                </div>
+            </fieldset>
+            <fieldset class="tm-admin-edit__set">
+                <legend class="tm-field__label">Langues parlées</legend>
+                {% for code, label in languages %}<label class="tm-check"><input class="tm-check__input" type="checkbox" name="languages[]" value="{{ code }}"{{ code in (v.languages ?? []) ? ' checked' }}><span>{{ label }}</span></label>{% endfor %}
+            </fieldset>
+            <fieldset class="tm-admin-edit__set">
+                <legend class="tm-field__label">Clientèle</legend>
+                {% for code, label in clients %}<label class="tm-check"><input class="tm-check__input" type="checkbox" name="clients[]" value="{{ code }}"{{ code in (v.clients ?? []) ? ' checked' }}><span>{{ label }}</span></label>{% endfor %}
+            </fieldset>
+            <twig:Button type="submit" icon="check" iconPosition="start">Enregistrer la présentation</twig:Button>
+        </form>
+    </details>
+
+    {% set rows = err == 'services' ? posted.services ?? [] : profile.services|map(s => {title: s.title, price: s.price}) %}
+    <details class="tm-admin-section" id="modifier-services"{{ err == 'services' ? ' open' }}>
+        <summary class="tm-card-title">Prestations et tarifs indicatifs</summary>
+        {{ e.alert('services', err, error) }}
+        <form method="post" action="{{ action }}" class="tm-admin-edit" data-turbo="false">
+            <input type="hidden" name="_token" value="{{ token }}"><input type="hidden" name="section" value="services">
+            <p class="tm-caption">{{ limits.services }} prestations au plus ; une ligne sans intitulé est ignorée.</p>
+            {% for i in 0..(min(limits.services, (rows|length) + 3) - 1) %}
+                <div class="tm-admin-edit__grid">
+                    <div class="tm-field__control"><input class="tm-field__input" name="services[{{ i }}][title]" value="{{ rows[i].title ?? '' }}" aria-label="Prestation {{ i + 1 }} : intitulé" placeholder="Intitulé"></div>
+                    <div class="tm-field__control"><input class="tm-field__input" name="services[{{ i }}][price]" value="{{ rows[i].price ?? '' }}" aria-label="Prestation {{ i + 1 }} : tarif" placeholder="Tarif indicatif (ex. : dès 80 €)"></div>
+                </div>
+            {% endfor %}
+            <twig:Button type="submit" icon="check" iconPosition="start">Enregistrer les prestations</twig:Button>
+        </form>
+    </details>
+
+    <details class="tm-admin-section" id="modifier-availability"{{ err == 'availability' ? ' open' }}>
+        <summary class="tm-card-title">Horaires et urgences</summary>
+        {{ e.alert('availability', err, error) }}
+        <form method="post" action="{{ action }}" class="tm-admin-edit" data-turbo="false">
+            <input type="hidden" name="_token" value="{{ token }}"><input type="hidden" name="section" value="availability">
+            <div class="tm-admin-edit__grid">
+                {% for day in days %}
+                    {% set ranges = err == 'availability' ? posted.days[day] ?? [] : profile.hours.days[day] ?? [] %}
+                    <fieldset class="tm-admin-edit__set">
+                        <legend class="tm-field__label">{{ day|capitalize }}</legend>
+                        {% for i in 0..(limits.ranges - 1) %}<div class="tm-field__control"><input class="tm-field__input" name="days[{{ day }}][]" value="{{ ranges[i] ?? '' }}" aria-label="{{ day|capitalize }}, plage {{ i + 1 }}" placeholder="{{ i == 0 ? '08:00-12:00' : '14:00-18:00' }}"></div>{% endfor %}
+                    </fieldset>
+                {% endfor %}
+            </div>
+            <label class="tm-check"><input class="tm-check__input" type="checkbox" name="emergencies" value="1"{{ (err == 'availability' ? posted.emergencies is defined : profile.hours.emergencies) ? ' checked' }}><span>Intervient en urgence</span></label>
+            <div class="tm-admin-edit__grid"><twig:Field id="emergency_note" name="emergency_note" label="Précisions sur les urgences" value="{{ err == 'availability' ? posted.emergency_note ?? '' : profile.hours.emergencyNote }}" maxlength="200" /></div>
+            {% if profile.phoneAllowed %}
+                <label class="tm-check"><input class="tm-check__input" type="checkbox" name="phone_public" value="1"{{ (err == 'availability' ? posted.phone_public is defined : profile.phonePublic) ? ' checked' }}><span>Afficher le téléphone sur la fiche, au clic du visiteur</span></label>
+            {% endif %}
+            <twig:Button type="submit" icon="check" iconPosition="start">Enregistrer les horaires</twig:Button>
+        </form>
+    </details>
+    {% else %}
+        <p class="tm-caption">Profil public modifiable une fois l’inscription de l’artisan terminée.</p>
+    {% endif %}
+</section>

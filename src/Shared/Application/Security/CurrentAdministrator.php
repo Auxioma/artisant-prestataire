@@ -8,4 +8,7 @@ namespace App\Shared\Application\Security;
 interface CurrentAdministrator
 {
     public function id(): ?string;
+
+    /** Nom affiché de l'administrateur (signature d'une réponse au support), null hors pare-feu admin. */
+    public function name(): ?string;
 }

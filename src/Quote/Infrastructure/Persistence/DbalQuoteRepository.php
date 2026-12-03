@@ -216,7 +216,7 @@ final readonly class DbalQuoteRepository implements QuoteRepository
                 DbalValue::nullableString($l['unit']),
                 DbalValue::int($l['unit_price_ht_cents']),
                 DbalValue::int($l['discount_bp']),
-                VatRate::from(DbalValue::int($l['vat_rate_bp'])),
+                VatRate::of(DbalValue::int($l['vat_rate_bp'])),
             ), $this->connection->fetchAllAssociative('SELECT * FROM quote.quote_line WHERE quote_version_id = :v ORDER BY position', ['v' => $version['id']]));
             $c = DbalValue::json($version['conditions']);
             $c = \is_array($c) ? $c : [];

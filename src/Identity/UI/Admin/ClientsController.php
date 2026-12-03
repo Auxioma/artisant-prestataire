@@ -4,18 +4,28 @@ declare(strict_types=1);
 
 namespace App\Identity\UI\Admin;
 
+use App\Identity\Application\Admin\AdminUpdateClient;
 use App\Identity\Application\Admin\ClientList;
 use App\Identity\Application\Admin\ClientListPage;
 use App\Identity\Application\Admin\ClientRecord;
 use App\Identity\Application\Admin\ReinstateUser;
 use App\Identity\Application\Admin\SuspendUser;
+use App\Identity\Application\Client\ClientProfilePage;
+use App\Identity\Application\Client\ClientProfileRejected;
+use App\Identity\Application\Client\ClientProfileView;
 use App\Identity\Application\EmailVerification\ResendEmailVerification;
 use App\Identity\Application\PasswordReset\RequestPasswordReset;
+use App\Identity\Domain\Client\ClientInterest;
 use App\Identity\Domain\User\IdentityRuleViolation;
 use App\Shared\Application\Admin\AdminExportJournal;
+use App\Shared\Application\Admin\ClientRequestHistory;
 use App\Shared\Application\Bus\CommandBus;
 use App\Shared\Application\Bus\QueryBus;
+use App\Shared\Application\Identity\AdminChangeUserEmail;
 use App\Shared\Application\Security\CurrentAdministrator;
+use App\Shared\Application\Settings\SettingKey;
+use App\Shared\Application\Settings\SettingsProvider;
+use App\Shared\Domain\Exception\InvalidValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -32,6 +42,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[Route('/admin/clients')]
 final class ClientsController extends AbstractController
 {
+    private const string UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
     private const int PER_PAGE = 25;
     private const int EXPORT_BATCH = 100;
     private const int EXPORT_MAX = 50000;
@@ -94,7 +105,76 @@ final class ClientsController extends AbstractController
         return $response;
     }
 
-    #[Route('/{id}/action', name: 'admin_clients_action', requirements: ['id' => '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'], methods: ['POST'])]
+    /**
+     * Fiche client complète : toutes les données du compte (identité, coordonnées, type, localisation, préférences,
+     * consentements, appareils, demandes) et leur correction par un administrateur (mêmes règles que « Mon profil »).
+     */
+    #[Route('/{id}', name: 'admin_clients_show', requirements: ['id' => self::UUID], methods: ['GET'])]
+    #[IsGranted('admin.clients.view')]
+    public function show(string $id, SettingsProvider $settings, ?string $errorSection = null, ?string $error = null): Response
+    {
+        $record = $this->queries->ask(new ClientRecord($id));
+        if (!\is_array($record)) {
+            throw $this->createNotFoundException();
+        }
+        $profile = $this->queries->ask(new ClientProfilePage($id));
+
+        return $this->render('admin/clients/show.html.twig', [
+            'record' => $record,
+            'profile' => $profile instanceof ClientProfileView ? $profile : null,
+            'requests' => $this->queries->ask(new ClientRequestHistory($id, 10)),
+            'interests' => ClientInterest::cases(),
+            'radius' => [] === ($radii = $settings->intList(SettingKey::SearchRadiusOptions)) ? ['min' => 1, 'max' => 100] : ['min' => min($radii), 'max' => max($radii)],
+            'error_section' => $errorSection,
+            'error' => $error,
+        ], new Response(status: null === $error ? Response::HTTP_OK : Response::HTTP_UNPROCESSABLE_ENTITY));
+    }
+
+    #[Route('/{id}/modifier', name: 'admin_clients_edit', requirements: ['id' => self::UUID], methods: ['POST'])]
+    #[IsGranted('admin.clients.edit')]
+    public function edit(Request $request, string $id, SettingsProvider $settings): Response
+    {
+        if (!$this->isCsrfTokenValid('admin_client_'.$id, $request->request->getString('_token'))) {
+            throw new AccessDeniedHttpException('Jeton CSRF invalide.');
+        }
+        $record = $this->queries->ask(new ClientRecord($id));
+        if (!\is_array($record) || 'anonymized' === ($record['status'] ?? null)) {
+            throw $this->createNotFoundException();
+        }
+        $admin = $this->admin->id() ?? throw new AccessDeniedHttpException();
+        $r = $request->request;
+        $section = 'email' === $r->getString('section') ? 'email' : 'profil';
+        try {
+            if ('email' === $section) {
+                $this->commands->dispatch(new AdminChangeUserEmail($id, $admin, $r->getString('email'), $request->getClientIp()));
+                $this->addFlash('success', 'Lien de confirmation envoyé à la nouvelle adresse : elle remplacera l’actuelle dès que le titulaire aura cliqué.');
+            } else {
+                $radius = trim($r->getString('searchRadiusKm'));
+                $this->commands->dispatch(new AdminUpdateClient(
+                    $id,
+                    $admin,
+                    $r->getString('firstName'),
+                    $r->getString('lastName'),
+                    $r->getString('phone'),
+                    $r->getString('postalCode'),
+                    '' === $radius ? null : (int) $radius,
+                    array_values(array_filter($r->all('interests'), \is_string(...))),
+                    $r->getBoolean('newsletter'),
+                    'professionnel' === $r->getString('type'),
+                    $r->getString('companyName'),
+                    $r->getString('siret'),
+                    $request->getClientIp(),
+                ));
+                $this->addFlash('success', 'Fiche client enregistrée.');
+            }
+        } catch (ClientProfileRejected|IdentityRuleViolation|InvalidValue $e) {
+            return $this->show($id, $settings, $section, $e->getMessage());
+        }
+
+        return $this->redirectToRoute('admin_clients_show', ['id' => $id], Response::HTTP_SEE_OTHER);
+    }
+
+    #[Route('/{id}/action', name: 'admin_clients_action', requirements: ['id' => self::UUID], methods: ['POST'])]
     #[IsGranted('admin.clients.edit')]
     public function action(Request $request, string $id): Response
     {

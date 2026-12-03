@@ -1,0 +1,12 @@
+{#- BO13.1 — rubriques des paramètres, plus l'écran dédié « TVA des devis ». `current` : clé de rubrique ou « tva ». -#}
+<nav class="tm-admin-panel tm-bo13-rubrics" aria-labelledby="bo13-rubrics">
+    <h2 id="bo13-rubrics" class="tm-card-title">Rubriques</h2>
+    <ul>
+        {% for key, label in rubrics %}
+            <li><a href="{{ path('admin_settings', {rubric: key}) }}" class="tm-bo13-rubric{{ key == current ? ' is-active' }}"{% if key == current %} aria-current="page"{% endif %}>{{ label }}{% if key == 'paiement' %} <twig:Icon name="lock" size="xs" class="tm-icon--inherit" />{% endif %}</a></li>
+            {% if key == 'demandes' and tm_route_exists('admin_quote_vat') %}
+                <li><a href="{{ path('admin_quote_vat') }}" class="tm-bo13-rubric{{ current == 'tva' ? ' is-active' }}"{% if current == 'tva' %} aria-current="page"{% endif %}>TVA des devis</a></li>
+            {% endif %}
+        {% endfor %}
+    </ul>
+</nav>

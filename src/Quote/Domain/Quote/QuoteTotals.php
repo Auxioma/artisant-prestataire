@@ -28,7 +28,7 @@ final readonly class QuoteTotals
         $buckets = [];
         foreach ($lines as $line) {
             if ($line->type->isPriced()) {
-                $rate = $vatExempt ? VatRate::Zero->value : $line->vatRate->value;
+                $rate = $vatExempt ? 0 : $line->vatRate->value;
                 $buckets[$rate] = ($buckets[$rate] ?? Money::zero())->add($line->totalHt());
             }
         }

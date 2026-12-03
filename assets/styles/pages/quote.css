@@ -56,6 +56,18 @@
     .tm-qedit__add-btn { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding-inline: 16px; border: 1.3px solid var(--tm-blue); border-radius: var(--radius-pill); background: var(--color-surface); color: var(--tm-blue); font-size: 14px; font-weight: var(--font-weight-semibold); cursor: pointer; }
     .tm-qedit__add-btn:hover { background: var(--tm-blue-soft); }
 
+    /* Totaux sous les lignes, recalculés à la frappe */
+    .tm-qedit__sum { display: grid; justify-items: end; gap: var(--space-2); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
+    .tm-qedit__sum dl { display: grid; gap: var(--space-1); width: min(100%, 420px); margin: 0; }
+    .tm-qedit__sum dl > div, .tm-qedit__sum-rates > div { display: flex; justify-content: space-between; gap: var(--space-3); }
+    .tm-qedit__sum dl > .tm-qedit__sum-rates { display: grid; gap: var(--space-1); }
+    .tm-qedit__sum dl > div[hidden] { display: none; }
+    .tm-qedit__sum dt { color: var(--tm-muted); font-size: 14px; }
+    .tm-qedit__sum dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: var(--font-weight-semibold); color: var(--tm-navy); white-space: nowrap; }
+    .tm-qedit__sum-total { margin-top: var(--space-1); padding-top: var(--space-2); border-top: 1px solid var(--color-border); }
+    .tm-qedit__sum-total dt { color: var(--tm-navy); font-size: 16px; font-weight: var(--font-weight-semibold); }
+    .tm-qedit__sum-total dd { font-size: 20px; line-height: 28px; }
+
     /* Conditions (PR04.3) */
     .tm-qedit__conditions summary { display: grid; gap: 2px; cursor: pointer; list-style: none; }
     .tm-qedit__conditions summary::-webkit-details-marker { display: none; }

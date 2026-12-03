@@ -813,3 +813,36 @@
     .tm-catalog__thumb:not(:empty) { width: 160px; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--radius-sm); background: var(--color-border); }
     .tm-catalog__thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 }
+
+/* BO13 « TVA des devis » : modification en ligne d'un taux, actions, ajout. */
+@layer components {
+    .tm-vat-edit, .tm-vat-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+    .tm-vat-edit__input { width: 7rem; }
+    .tm-vat-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); margin-top: var(--space-4); }
+    .tm-vat-add .tm-field { min-width: 12rem; }
+}
+
+/* Messages de contact : liste (non lus en gras), message et réponses dans le panneau latéral. */
+@layer components {
+    .tm-support__unread th a, .tm-support__unread td:first-of-type { font-weight: var(--font-weight-semibold); }
+    .tm-support__email { display: block; overflow-wrap: anywhere; }
+    .tm-support__excerpt { max-width: 32ch; color: var(--color-text-muted); }
+    .tm-support__excerpt .tm-icon { margin-inline-end: var(--space-1); vertical-align: -2px; }
+    .tm-support__body { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+    .tm-support__replies { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+    .tm-support__replies li { padding: var(--space-3); border-radius: var(--radius-sm); background: var(--color-info-bg); }
+    .tm-support__reply { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
+}
+
+/* Fiches client et artisan complètes : formulaires de correction par un administrateur. */
+@layer components {
+    .tm-admin-edit { display: grid; gap: var(--space-4); margin-top: var(--space-3); }
+    .tm-admin-edit__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--space-3) var(--space-4); }
+    .tm-admin-edit__set { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: 0; padding: 0; border: 0; }
+    .tm-admin-edit__set legend { width: 100%; margin-bottom: var(--space-2); }
+    .tm-admin-edit--inline { grid-template-columns: minmax(14rem, 28rem) auto; align-items: end; }
+    .tm-admin-edit > .tm-button { justify-self: start; }
+    .tm-admin-section { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
+    .tm-admin-section:first-of-type { margin-top: var(--space-3); padding-top: 0; border-top: 0; }
+    @media (max-width: 40rem) { .tm-admin-edit--inline { grid-template-columns: 1fr; } }
+}

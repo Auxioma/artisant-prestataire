@@ -1,0 +1,119 @@
+{#-
+    BO02 — fiche client complète : identité, coordonnées, type de compte, localisation et préférences, consentements,
+    appareils, demandes. Correction des données par un administrateur (mêmes règles que « Mon profil » du client) ;
+    l'adresse e-mail ne change qu'après confirmation par le titulaire. Chaque correction est journalisée.
+-#}
+{% extends 'admin/base.html.twig' %}
+{% set active_module = 'clients' %}
+{% set status_labels = {active: 'Actif', pending_email: 'E-mail non vérifié', suspended: 'Suspendu', deletion_requested: 'Suppression demandée', anonymized: 'Supprimé'} %}
+{% set status_variants = {active: 'available', pending_email: 'pending', suspended: 'refused', deletion_requested: 'pending', anonymized: 'neutral'} %}
+{% set can_edit = is_granted('admin.clients.edit') and record.status != 'anonymized' and profile is not null %}
+{% set p = profile %}
+{% block title %}{{ record.status == 'anonymized' ? 'Compte supprimé' : record.name }} — Clients{% endblock %}
+{% block body %}
+    {{ include('admin/_page_header.html.twig', {title: record.status == 'anonymized' ? 'Compte supprimé' : record.name, crumbs: ['Utilisateurs', 'Clients'], subtitle: 'Client depuis le ' ~ record.created_at|date('d/m/Y', 'Europe/Paris')}) }}
+    <p class="tm-verif__head">
+        <twig:Badge variant="{{ status_variants[record.status] ?? 'neutral' }}">{{ status_labels[record.status] ?? record.status }}</twig:Badge>
+        {% if record.verified %}<twig:Badge variant="verified">E-mail vérifié</twig:Badge>{% endif %}
+        <a class="tm-caption" href="{{ path('admin_clients', {client: record.id}) }}">Retour à la liste</a>
+    </p>
+    {% if error %}<div class="tm-form-alert" role="alert"><twig:Icon name="alert" size="sm" class="tm-icon--inherit" /><p>{{ error }}</p></div>{% endif %}
+
+    <div class="tm-verif__grid">
+        <section class="tm-admin-panel" aria-labelledby="compte-titre">
+            <h2 id="compte-titre" class="tm-card-title">Compte</h2>
+            <dl class="tm-facts">
+                <div><dt>Prénom et nom</dt><dd>{{ p ? p.firstName ~ ' ' ~ p.lastName : record.name }}</dd></div>
+                <div><dt>E-mail</dt><dd>{{ record.email }}{{ record.verified ? '' : ' (non vérifié)' }}</dd></div>
+                <div><dt>Téléphone</dt><dd>{% set phone = can_edit ? p.phoneDisplay : record.phone %}{{ phone ?: '—' }}</dd></div>
+                <div><dt>Type</dt><dd>{% if p and p.type.value == 'professionnel' %}Professionnel · {{ p.companyName }}{{ p.siret ? ' · SIRET ' ~ p.siret }}{% else %}Particulier{% endif %}</dd></div>
+                <div><dt>Localisation</dt><dd>{{ p ? p.place : (record.postal_code ?? '—') }}</dd></div>
+                <div><dt>Rayon de recherche</dt><dd>{{ p and p.searchRadiusKm ? p.searchRadiusKm ~ ' km' : 'par défaut' }}</dd></div>
+                <div><dt>Centres d’intérêt</dt><dd>{% for i in p ? p.interests : [] %}{{ i.label }}{{ not loop.last ? ', ' }}{% else %}—{% endfor %}</dd></div>
+                <div><dt>Newsletter</dt><dd>{{ record.newsletter ? 'oui' : 'non' }}</dd></div>
+                <div><dt>Dernière connexion</dt><dd>{{ record.last_login_at ? record.last_login_at|date('d/m/Y à H:i', 'Europe/Paris') : '—' }}</dd></div>
+            </dl>
+        </section>
+        <section class="tm-admin-panel" aria-labelledby="consent-titre">
+            <h2 id="consent-titre" class="tm-card-title">Consentements et appareils</h2>
+            <dl class="tm-facts">
+                <div><dt>Documents acceptés</dt><dd>{% for l in record.legal %}{{ l.type|upper }} v{{ l.version }}{{ not loop.last ? ' · ' }}{% else %}—{% endfor %}</dd></div>
+                <div><dt>Cookies</dt><dd>{{ record.cookies ? 'choix enregistré' : 'aucun choix' }}</dd></div>
+            </dl>
+            <ul class="tm-verif__history">
+                {% for d in record.devices %}<li>{{ d.description }} · vu le {{ d.last_seen_at|date('d/m/Y H:i', 'Europe/Paris') }}{{ d.revoked ? ' · révoqué' }}</li>{% else %}<li>Aucune connexion enregistrée.</li>{% endfor %}
+            </ul>
+        </section>
+    </div>
+
+    <section class="tm-admin-panel" aria-labelledby="demandes-titre">
+        <h2 id="demandes-titre" class="tm-card-title">Demandes de devis ({{ requests.total }})</h2>
+        <div class="tm-admin-table-wrap">
+            <table class="tm-admin-table">
+                <thead><tr><th scope="col">Demande</th><th scope="col">Statut</th><th scope="col">Devis reçus</th><th scope="col">Déposée le</th></tr></thead>
+                <tbody>
+                {% for r in requests.items %}
+                    <tr>
+                        <th scope="row">{% if is_granted('admin.requests.view') %}<a href="{{ path('admin_requests', {demande: r.id}) }}">{{ r.title }}</a>{% else %}{{ r.title }}{% endif %}<span class="tm-caption tm-support__email">{{ r.number }}</span></th>
+                        <td>{{ r.status_label }}</td>
+                        <td>{{ r.quotes }}</td>
+                        <td>{{ r.created_at|date('d/m/Y', 'Europe/Paris') }}</td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="4">Aucune demande déposée.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if requests.total > requests.items|length %}<p class="tm-caption">Les {{ requests.items|length }} plus récentes sont affichées.</p>{% endif %}
+    </section>
+
+    {% if can_edit %}
+        {% set err = error_section %}
+        {% set v = err == 'profil' ? app.request.request.all : {} %}
+        <section class="tm-admin-panel" aria-labelledby="edit-titre">
+            <h2 id="edit-titre" class="tm-card-title">Modifier les données du client</h2>
+            <p class="tm-caption">Mêmes règles que la page « Mon profil » du client. La modification est journalisée (champs concernés, sans les valeurs).</p>
+            <form method="post" action="{{ path('admin_clients_edit', {id: record.id}) }}" class="tm-admin-edit" data-turbo="false">
+                <input type="hidden" name="_token" value="{{ csrf_token('admin_client_' ~ record.id) }}">
+                <input type="hidden" name="section" value="profil">
+                <div class="tm-admin-edit__grid">
+                    <twig:Field id="firstName" name="firstName" label="Prénom" value="{{ v.firstName ?? p.firstName }}" required maxlength="50" />
+                    <twig:Field id="lastName" name="lastName" label="Nom" value="{{ v.lastName ?? p.lastName }}" required maxlength="50" />
+                    <twig:Field id="phone" name="phone" type="tel" label="Téléphone" value="{{ v.phone ?? p.phoneDisplay }}" />
+                    <twig:Field id="postalCode" name="postalCode" label="Code postal" value="{{ v.postalCode ?? p.postalCode }}" required inputmode="numeric" maxlength="5" />
+                    <twig:Field id="searchRadiusKm" name="searchRadiusKm" type="number" label="Rayon de recherche (km)" value="{{ v.searchRadiusKm ?? p.searchRadiusKm }}" help="De {{ radius.min }} à {{ radius.max }} km ; vide = rayon par défaut." />
+                </div>
+                <fieldset class="tm-admin-edit__set">
+                    <legend class="tm-field__label">Centres d’intérêt</legend>
+                    {% set chosen = err == 'profil' ? (v.interests ?? []) : p.interests|map(i => i.value) %}
+                    {% for i in interests %}
+                        <label class="tm-check"><input class="tm-check__input" type="checkbox" name="interests[]" value="{{ i.value }}"{{ i.value in chosen ? ' checked' }}><span>{{ i.label }}</span></label>
+                    {% endfor %}
+                </fieldset>
+                <label class="tm-check"><input class="tm-check__input" type="checkbox" name="newsletter" value="1"{{ (err == 'profil' ? v.newsletter is defined : p.newsletter) ? ' checked' }}><span>Inscrit à la newsletter</span></label>
+                {% set type = v.type ?? p.type.value %}
+                <fieldset class="tm-admin-edit__set">
+                    <legend class="tm-field__label">Type de compte</legend>
+                    <label class="tm-check"><input class="tm-check__input" type="radio" name="type" value="particulier"{{ type != 'professionnel' ? ' checked' }}><span>Particulier</span></label>
+                    <label class="tm-check"><input class="tm-check__input" type="radio" name="type" value="professionnel"{{ type == 'professionnel' ? ' checked' }}><span>Professionnel</span></label>
+                </fieldset>
+                <div class="tm-admin-edit__grid">
+                    <twig:Field id="companyName" name="companyName" label="Raison sociale (professionnel)" value="{{ v.companyName ?? p.companyName }}" maxlength="120" />
+                    <twig:Field id="siret" name="siret" label="SIRET (professionnel, facultatif)" value="{{ v.siret ?? p.siret }}" inputmode="numeric" />
+                </div>
+                <twig:Button type="submit" icon="check" iconPosition="start">Enregistrer la fiche</twig:Button>
+            </form>
+
+            <h3 class="tm-card-title">Adresse e-mail</h3>
+            <form method="post" action="{{ path('admin_clients_edit', {id: record.id}) }}" class="tm-admin-edit tm-admin-edit--inline" data-turbo="false">
+                <input type="hidden" name="_token" value="{{ csrf_token('admin_client_' ~ record.id) }}">
+                <input type="hidden" name="section" value="email">
+                <twig:Field id="email" name="email" type="email" label="Nouvelle adresse" value="{{ err == 'email' ? app.request.request.get('email') : '' }}" required help="Un lien de confirmation est envoyé à la nouvelle adresse ; l’actuelle ({{ record.email }}) reste active jusqu’au clic." />
+                <twig:Button type="submit" variant="secondary" icon="send" iconPosition="start">Envoyer le lien de confirmation</twig:Button>
+            </form>
+        </section>
+    {% elseif profile is null and record.status != 'anonymized' %}
+        <p class="tm-caption">Profil client incomplet : les données détaillées apparaîtront dès que le client aura terminé son inscription.</p>
+    {% endif %}
+{% endblock %}

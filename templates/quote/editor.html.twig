@@ -12,7 +12,7 @@
 {% set c = view.content %}
 {% set p = posted %}
 {% macro field(p, key, current) %}{{ p is not null ? (p[key] ?? '') : current }}{% endmacro %}
-{% macro row(i, line, p, line_types, vat_rates) %}
+{% macro row(i, line, p, line_types, vat_rates, vat_default) %}
     {% set src = p is not null ? (p.lines[i] ?? {}) : null %}
     {% set type = src is not null ? (src.type ?? 'service') : (line ? line.type.value : 'labour') %}
     {% set priced = type not in ['section', 'comment'] %}
@@ -37,8 +37,8 @@
             <input id="line-{{ i }}-discount" name="lines[{{ i }}][discount]" class="tm-qlines__input" inputmode="decimal" value="{{ src is not null ? (src.discount ?? '') : (line and line.discountBp > 0 ? line.discountBp|tm_decimal(2) : '') }}" placeholder="—"{{ priced ? '' : ' disabled' }}></td>
         <td><label class="tm-visually-hidden" for="line-{{ i }}-vat">TVA</label>
             <select id="line-{{ i }}-vat" name="lines[{{ i }}][vat]" class="tm-qlines__input"{{ priced ? '' : ' disabled' }}>
-                {% set vat = src is not null ? (src.vat ?? '2000') : (line ? line.vatRate.value : 2000) %}
-                {% for r in vat_rates %}<option value="{{ r.value }}"{{ r.value == vat ? ' selected' }}>{{ r.label }}</option>{% endfor %}
+                {% set vat = src is not null ? (src.vat ?? vat_default) : (line ? line.vatRate.value : vat_default) %}
+                {% for r in vat_rates %}<option value="{{ r.value }}"{{ r.value == vat ? ' selected' }}>{{ r.label() }}</option>{% endfor %}
             </select></td>
         <td class="tm-qlines__total" data-quote-editor-target="lineTotal">{{ line and priced ? line.totalHt().amount|tm_money : '' }}</td>
         <td><button type="button" class="tm-qlines__remove" data-action="quote-editor#remove" aria-label="Supprimer la ligne"><twig:Icon name="x" size="xs" class="tm-icon--inherit" /></button></td>
@@ -47,7 +47,7 @@
 {% import _self as m %}
 {% block space_content %}
 <form class="tm-qedit" method="post" action="{{ path(revising ? 'pro_quote_revise' : 'pro_quote_new', {demande: view.request.id}) }}" data-turbo="false"
-      data-controller="quote-editor" data-quote-editor-url-value="{{ path(revising ? 'pro_quote_revise_preview' : 'pro_quote_autosave', {demande: view.request.id}) }}"{% if revising %} data-quote-editor-revision-value="true"{% endif %} data-action="input->quote-editor#changed change->quote-editor#changed">
+      data-controller="quote-editor" data-quote-editor-url-value="{{ path(revising ? 'pro_quote_revise_preview' : 'pro_quote_autosave', {demande: view.request.id}) }}"{% if revising %} data-quote-editor-revision-value="true"{% endif %}{% if view.issuer.vatExempt %} data-quote-editor-vat-exempt-value="true"{% endif %} data-action="input->quote-editor#changed change->quote-editor#changed">
     <input type="hidden" name="_token" value="{{ csrf_token(csrf_id) }}">
     <nav class="tm-qedit__crumbs" aria-label="Fil d’Ariane"><a href="{{ path('pro_requests') }}">Demandes</a><span aria-hidden="true">/</span>{% if tm_route_exists('pro_request') %}<a href="{{ path('pro_request', {id: view.request.id}) }}">{{ view.request.title }}</a>{% else %}<span>{{ view.request.title }}</span>{% endif %}</nav>
     <header class="tm-qedit__head">
@@ -144,14 +144,33 @@
                 <thead><tr><th scope="col"><span class="tm-visually-hidden">Ordre</span></th><th scope="col">Type</th><th scope="col">Désignation</th><th scope="col">Qté</th><th scope="col">Unité</th><th scope="col">PU HT</th><th scope="col">Remise %</th><th scope="col">TVA</th><th scope="col">Total HT</th><th scope="col"><span class="tm-visually-hidden">Supprimer</span></th></tr></thead>
                 <tbody data-quote-editor-target="lines">
                     {% set rows = p is not null ? (p.lines ?? []) : (c ? c.lines : [null]) %}
-                    {% for line in rows %}{{ m.row(loop.index0, p is not null ? null : line, p, line_types, vat_rates) }}{% endfor %}
+                    {% for line in rows %}{{ m.row(loop.index0, p is not null ? null : line, p, line_types, vat_rates, vat_default) }}{% endfor %}
                 </tbody>
             </table>
         </div>
-        <template data-quote-editor-target="template">{{ m.row('__i__', null, null, line_types, vat_rates) }}</template>
+        <template data-quote-editor-target="template">{{ m.row('__i__', null, null, line_types, vat_rates, vat_default) }}</template>
         <div class="tm-qedit__add">
             <button type="button" class="tm-qedit__add-btn" data-action="quote-editor#addLine" data-type="labour"><twig:Icon name="plus" size="xs" class="tm-icon--inherit" />Ajouter une ligne</button>
             <button type="button" class="tm-qedit__add-btn" data-action="quote-editor#addLine" data-type="section"><twig:Icon name="plus" size="xs" class="tm-icon--inherit" />Section</button>
+        </div>
+        {#- Totaux du devis, recalculés à la frappe (navigateur) puis confirmés par le serveur à l'enregistrement. -#}
+        {% set t = c ? c.totals : null %}
+        <div class="tm-qedit__sum" aria-labelledby="sum-title">
+            <h3 id="sum-title" class="tm-visually-hidden">Totaux du devis</h3>
+            <dl>
+                <div data-quote-editor-target="sumDiscountRow"{{ t and t.discount.amount > 0 ? '' : ' hidden' }}><dt>Remise globale</dt><dd data-quote-editor-target="sumDiscount">{{ t ? (0 - t.discount.amount)|tm_money : '' }}</dd></div>
+                <div><dt>Total HT</dt><dd data-quote-editor-target="sumHt">{{ t ? t.ht.amount|tm_money : '0,00 €' }}</dd></div>
+                <div class="tm-qedit__sum-rates" data-quote-editor-target="sumRates">
+                    {% if view.issuer.vatExempt %}
+                        <div><dt>TVA</dt><dd>Non applicable, art. 293 B du CGI</dd></div>
+                    {% else %}
+                        {% for rate, amounts in t ? t.byRate : {} %}<div><dt>TVA {{ rate|tm_decimal(2) }} % sur {{ amounts.ht.amount|tm_money }}</dt><dd>{{ amounts.vat.amount|tm_money }}</dd></div>{% else %}<div><dt>TVA</dt><dd>0,00 €</dd></div>{% endfor %}
+                    {% endif %}
+                </div>
+                <div class="tm-qedit__sum-total"><dt>Total TTC</dt><dd data-quote-editor-target="sumTtc">{{ t ? t.ttc.amount|tm_money : '0,00 €' }}</dd></div>
+                <div data-quote-editor-target="sumDepositRow"{{ t and t.deposit ? '' : ' hidden' }}><dt>Acompte à la commande</dt><dd data-quote-editor-target="sumDeposit">{{ t and t.deposit ? t.deposit.amount|tm_money : '' }}</dd></div>
+            </dl>
+            <p class="tm-caption">Totaux calculés pendant la saisie ; le PDF reprend les mêmes montants.</p>
         </div>
     </section>
 

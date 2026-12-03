@@ -1,0 +1,75 @@
+{#-
+    BO13 « TVA des devis » : taux proposés aux artisans dans l'éditeur de devis. Ajouter, modifier (remplacer la valeur),
+    retirer, choisir le taux par défaut d'une nouvelle ligne. Chaque modification est journalisée (paramètres
+    vat.quote_rates et vat.quote_default_rate). Les devis déjà établis gardent leur taux.
+-#}
+{% extends 'admin/base.html.twig' %}
+{% set active_module = 'settings' %}
+{% set can_edit = is_granted('admin.settings.edit') %}
+{% block title %}TVA des devis — Paramètres{% endblock %}
+{% block body %}
+    {{ include('admin/_page_header.html.twig', {title: 'Paramètres de la plateforme', crumbs: ['Système'], subtitle: 'Chaque modification est journalisée (valeur avant / après)'}) }}
+
+    <div class="tm-bo13">
+        {{ include('admin/settings/_rubrics.html.twig', {rubrics: rubrics, current: 'tva'}) }}
+
+        <div class="tm-bo13-main">
+            <section class="tm-admin-panel" aria-labelledby="vat-title">
+                <h2 id="vat-title" class="tm-card-title">TVA des devis</h2>
+                <p class="tm-caption">Taux proposés aux artisans pour chaque ligne de devis. Le taux par défaut est présélectionné sur une nouvelle ligne. Un taux retiré n’est plus proposé, mais les devis qui l’utilisent déjà le gardent.</p>
+                <div class="tm-admin-table-wrap">
+                    <table class="tm-admin-table tm-vat-table">
+                        <thead><tr><th scope="col">Taux</th><th scope="col">Usage</th>{% if can_edit %}<th scope="col">Modifier</th><th scope="col"><span class="tm-visually-hidden">Actions</span></th>{% endif %}</tr></thead>
+                        <tbody>
+                        {% for rate in rates %}
+                            {% set label = rate|tm_decimal(2) ~ ' %' %}
+                            <tr>
+                                <th scope="row">{{ label }}</th>
+                                <td>
+                                    {% if rate == default %}<twig:Badge variant="verified">Par défaut</twig:Badge>{% endif %}
+                                    {% if rate in [1000, 550] %}<span class="tm-caption">Attestation du client rappelée sur le devis</span>{% endif %}
+                                </td>
+                                {% if can_edit %}
+                                    <td>
+                                        <form method="post" action="{{ path('admin_quote_vat_save') }}" class="tm-vat-edit" data-turbo="false">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('admin_quote_vat') }}">
+                                            <input type="hidden" name="original" value="{{ rate }}">
+                                            <label class="tm-visually-hidden" for="vat-{{ rate }}">Nouvelle valeur du taux {{ label }} (%)</label>
+                                            <input class="tm-field__input tm-vat-edit__input" id="vat-{{ rate }}" name="rate" inputmode="decimal" value="{{ rate|tm_decimal(2) }}" required>
+                                            <span aria-hidden="true">%</span>
+                                            <twig:Button type="submit" variant="secondary" name="action" value="update">Enregistrer</twig:Button>
+                                        </form>
+                                    </td>
+                                    <td>
+                                        <form method="post" action="{{ path('admin_quote_vat_save') }}" class="tm-vat-actions" data-turbo="false">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('admin_quote_vat') }}">
+                                            <input type="hidden" name="original" value="{{ rate }}">
+                                            {% if rate != default %}<twig:Button type="submit" variant="tertiary" name="action" value="default">Par défaut</twig:Button>{% endif %}
+                                            {% if rates|length > 1 %}<twig:Button type="submit" variant="danger" name="action" value="delete" aria-label="Retirer le taux {{ label }}">Retirer</twig:Button>{% endif %}
+                                        </form>
+                                    </td>
+                                {% endif %}
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% if can_edit %}
+                    {% if rates|length < max %}
+                        <form method="post" action="{{ path('admin_quote_vat_save') }}" class="tm-vat-add" data-turbo="false">
+                            <input type="hidden" name="_token" value="{{ csrf_token('admin_quote_vat') }}">
+                            <div class="tm-field">
+                                <label class="tm-field__label" for="vat-new">Nouveau taux (%)</label>
+                                <div class="tm-field__control"><input class="tm-field__input" id="vat-new" name="rate" inputmode="decimal" placeholder="Ex. : 8,5" required aria-describedby="vat-new-h"></div>
+                                <p class="tm-caption" id="vat-new-h">De 0 à 100 %, deux décimales au plus.</p>
+                            </div>
+                            <twig:Button type="submit" name="action" value="add" icon="plus" iconPosition="start">Ajouter le taux</twig:Button>
+                        </form>
+                    {% else %}
+                        <p class="tm-caption">{{ max }} taux au plus : retirez-en un pour en ajouter un autre.</p>
+                    {% endif %}
+                {% endif %}
+            </section>
+        </div>
+    </div>
+{% endblock %}

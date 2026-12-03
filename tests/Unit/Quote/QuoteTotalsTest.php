@@ -26,9 +26,9 @@ final class QuoteTotalsTest extends TestCase
     public function testVatIsComputedPerRateAndRoundedPerRate(): void
     {
         $totals = $this->content([
-            new QuoteLine(LineType::Labour, 'Pose', null, 1000, 'forfait', 10000, 0, VatRate::Standard),
-            new QuoteLine(LineType::Supply, 'Mitigeur', null, 1000, 'u', 5000, 0, VatRate::Intermediate),
-            new QuoteLine(LineType::Supply, 'Isolant', null, 1000, 'u', 1999, 0, VatRate::Reduced),
+            new QuoteLine(LineType::Labour, 'Pose', null, 1000, 'forfait', 10000, 0, VatRate::of(2000)),
+            new QuoteLine(LineType::Supply, 'Mitigeur', null, 1000, 'u', 5000, 0, VatRate::of(1000)),
+            new QuoteLine(LineType::Supply, 'Isolant', null, 1000, 'u', 1999, 0, VatRate::of(550)),
             new QuoteLine(LineType::Comment, 'Fourniture comprise'),
         ])->totals;
         self::assertSame(16999, $totals->ht->amount);
@@ -40,8 +40,8 @@ final class QuoteTotalsTest extends TestCase
     public function testGlobalDiscountIsSpreadOverEachRate(): void
     {
         $totals = $this->content([
-            new QuoteLine(LineType::Labour, 'Pose', null, 1000, null, 10000, 0, VatRate::Standard),
-            new QuoteLine(LineType::Supply, 'Mitigeur', null, 1000, null, 5000, 0, VatRate::Intermediate),
+            new QuoteLine(LineType::Labour, 'Pose', null, 1000, null, 10000, 0, VatRate::of(2000)),
+            new QuoteLine(LineType::Supply, 'Mitigeur', null, 1000, null, 5000, 0, VatRate::of(1000)),
         ], 1000)->totals;
         self::assertSame(15000, $totals->grossHt->amount);
         self::assertSame(1500, $totals->discount->amount);
@@ -52,7 +52,7 @@ final class QuoteTotalsTest extends TestCase
 
     public function testVatExemptArtisanChargesNoVat(): void
     {
-        $content = $this->content([new QuoteLine(LineType::Labour, 'Pose', null, 1000, null, 10000, 0, VatRate::Intermediate)], 0, null, true);
+        $content = $this->content([new QuoteLine(LineType::Labour, 'Pose', null, 1000, null, 10000, 0, VatRate::of(1000))], 0, null, true);
         self::assertSame(0, $content->totals->vat->amount);
         self::assertSame(10000, $content->totals->ttc->amount);
         self::assertSame([0], array_keys($content->totals->byRate));
@@ -61,7 +61,7 @@ final class QuoteTotalsTest extends TestCase
 
     public function testDepositAndReducedRateReminder(): void
     {
-        $content = $this->content([new QuoteLine(LineType::Labour, 'Pose', null, 1000, null, 10000, 0, VatRate::Intermediate)], 0, Deposit::percent(3000));
+        $content = $this->content([new QuoteLine(LineType::Labour, 'Pose', null, 1000, null, 10000, 0, VatRate::of(1000))], 0, Deposit::percent(3000));
         self::assertSame(3300, $content->totals->deposit?->amount, '30 % de 110,00 €');
         self::assertTrue($content->needsClientCertificate());
 

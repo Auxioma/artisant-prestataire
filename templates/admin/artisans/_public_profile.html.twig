@@ -1,0 +1,20 @@
+{#- Fiche artisan : profil public tel que l'artisan l'a rempli (présentation, prestations, horaires). -#}
+{% if profile %}
+    {% set pr = profile.presentation %}
+    <section class="tm-admin-panel" aria-labelledby="public-titre">
+        <h2 id="public-titre" class="tm-card-title">Profil public{% if profile.public %} <twig:Badge variant="available">En ligne</twig:Badge>{% endif %}</h2>
+        <dl class="tm-facts">
+            <div><dt>Accroche</dt><dd>{{ pr.slogan ?? '—' }}</dd></div>
+            <div><dt>Présentation</dt><dd class="tm-support__body">{{ pr.description ?? '—' }}</dd></div>
+            <div><dt>Points forts</dt><dd>{{ pr.strengths is empty ? '—' : pr.strengths|join(' · ') }}</dd></div>
+            <div><dt>Langues</dt><dd>{% for l in pr.languages %}{{ languages[l] ?? l }}{{ not loop.last ? ', ' }}{% else %}—{% endfor %}</dd></div>
+            <div><dt>Expérience</dt><dd>{{ pr.yearsExperience is null ? '—' : pr.yearsExperience ~ ' an' ~ (pr.yearsExperience > 1 ? 's') }}</dd></div>
+            <div><dt>Clientèle</dt><dd>{% for c in pr.clients %}{{ clients[c] ?? c }}{{ not loop.last ? ', ' }}{% else %}—{% endfor %}</dd></div>
+            <div><dt>Prestations</dt><dd>{% for s in profile.services %}{{ s.title }}{{ s.price ? ' (' ~ s.price ~ ')' }}{{ not loop.last ? ' · ' }}{% else %}—{% endfor %}</dd></div>
+            <div><dt>Horaires</dt><dd>{% for day in days %}{% set r = profile.hours.days[day] ?? [] %}{% if r is not empty %}{{ day|capitalize }} {{ r|join(', ') }}{{ not loop.last ? ' · ' }}{% endif %}{% else %}—{% endfor %}{{ profile.hours.isSet ? '' : '—' }}</dd></div>
+            <div><dt>Urgences</dt><dd>{{ profile.hours.emergencies ? 'oui' ~ (profile.hours.emergencyNote ? ' · ' ~ profile.hours.emergencyNote) : 'non' }}</dd></div>
+            <div><dt>Téléphone sur la fiche</dt><dd>{{ profile.phonePublic ? 'affiché au clic' : 'masqué' }}</dd></div>
+            <div><dt>Réalisations</dt><dd>{{ profile.portfolio|length }}</dd></div>
+        </dl>
+    </section>
+{% endif %}

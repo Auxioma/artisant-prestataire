@@ -33,6 +33,7 @@ final readonly class EditablePublicProfileView
         public ProfileCompletion $completion,
         public array $portfolio = [],
         public array $jobIds = [],
+        public ?string $mainJobId = null,
     ) {
     }
 }

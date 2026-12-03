@@ -1,4 +1,5 @@
-{#- BO03.3 — fiche artisan : profil, métiers, zone, justificatifs, crédits, décisions, suspension. -#}
+{#- BO03.3 — fiche artisan complète : entreprise, dirigeant, profil public, métiers, zone, justificatifs, crédits, devis,
+    décisions, suspension ; correction de chaque section par un administrateur (_edit.html.twig). -#}
 {% extends 'admin/base.html.twig' %}
 {% set active_module = 'artisans' %}
 {% block title %}{{ dossier.name }}{% endblock %}
@@ -11,8 +12,14 @@
             <dl class="tm-facts">
                 <div><dt>Raison sociale</dt><dd>{{ dossier.company.company }}</dd></div>
                 <div><dt>SIRET</dt><dd>{{ dossier.company.siret ?? '—' }}</dd></div>
+                <div><dt>Nom commercial</dt><dd>{{ dossier.company.trade ?? '—' }}</dd></div>
+                <div><dt>Forme juridique</dt><dd>{{ dossier.company.legal ?? '—' }}</dd></div>
                 <div><dt>Code APE</dt><dd>{{ dossier.company.ape ?? '—' }}</dd></div>
+                <div><dt>TVA</dt><dd>{{ dossier.company.vat_status == 'franchise' ? 'Franchise en base' : (dossier.company.vat ?? '—') }}</dd></div>
                 <div><dt>Siège</dt><dd>{{ dossier.company.hq ?: '—' }}</dd></div>
+                <div><dt>Dirigeant</dt><dd>{{ account ? account.firstName ~ ' ' ~ account.lastName : '—' }}</dd></div>
+                <div><dt>E-mail</dt><dd>{{ account ? account.email ~ (account.emailVerified ? '' : ' (non vérifié)') : '—' }}</dd></div>
+                <div><dt>Téléphone</dt><dd>{{ is_granted('admin.artisans.edit') ? (phone ?? '—') : (phone ? 'renseigné' : '—') }}</dd></div>
                 <div><dt>Métiers</dt><dd>{{ dossier.jobs|join(', ') }}</dd></div>
                 <div><dt>Zone</dt><dd>{{ dossier.area }}</dd></div>
                 <div><dt>Complétude</dt><dd>{{ dossier.completion }} %</dd></div>
@@ -34,6 +41,9 @@
             {% endif %}
         </section>
     </div>
+    {{ include('admin/artisans/_public_profile.html.twig') }}
+    {{ include('admin/artisans/_quotes.html.twig') }}
+    {% if is_granted('admin.artisans.edit') %}{{ include('admin/artisans/_edit.html.twig') }}{% endif %}
     {% if is_granted('admin.artisans.edit') and dossier.status in ['verified', 'pending_verification', 'suspended'] %}
     <section class="tm-admin-panel" aria-labelledby="actions-titre">
         <h2 id="actions-titre" class="tm-card-title">Actions</h2>

@@ -4,7 +4,6 @@
 -#}
 {%- set c = d.content -%}
 {%- set t = c.totals -%}
-{%- set rates = {2000: '20 %', 1000: '10 %', 550: '5,5 %', 0: '0 %'} -%}
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -79,7 +78,7 @@
                 <td>{{ l.unit ?? '' }}</td>
                 <td class="num">{{ l.unitPriceHt|tm_money }}</td>
                 <td class="num">{{ l.discountBp > 0 ? l.discountBp|tm_decimal(2) ~ ' %' : '' }}</td>
-                {% if not c.vatExempt %}<td class="num">{{ rates[l.vatRate.value] }}</td>{% endif %}
+                {% if not c.vatExempt %}<td class="num">{{ l.vatRate.label() }}</td>{% endif %}
                 <td class="num">{{ l.totalHt().amount|tm_money }}</td>
             </tr>
         {% endif %}
@@ -96,7 +95,7 @@
     {% if c.vatExempt %}
         <tr><td colspan="2">TVA non applicable, art. 293 B du CGI</td></tr>
     {% else %}
-        {% for rate, amounts in t.byRate %}<tr><td>TVA {{ rates[rate] }} sur {{ amounts.ht.amount|tm_money }}</td><td style="text-align: right;">{{ amounts.vat.amount|tm_money }}</td></tr>{% endfor %}
+        {% for rate, amounts in t.byRate %}<tr><td>TVA {{ rate|tm_decimal(2) }} % sur {{ amounts.ht.amount|tm_money }}</td><td style="text-align: right;">{{ amounts.vat.amount|tm_money }}</td></tr>{% endfor %}
     {% endif %}
     <tr class="grand"><td>Total TTC</td><td style="text-align: right;">{{ t.ttc.amount|tm_money }}</td></tr>
     {% if t.deposit %}<tr><td>Acompte à la commande{{ c.deposit.percentBp ? ' (' ~ c.deposit.percentBp|tm_decimal(2) ~ ' %)' }}</td><td style="text-align: right;">{{ t.deposit.amount|tm_money }}</td></tr>{% endif %}

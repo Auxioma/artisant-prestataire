@@ -13,14 +13,7 @@
     {{ include('admin/_page_header.html.twig', {title: 'Paramètres de la plateforme', crumbs: ['Système'], subtitle: 'Chaque modification est journalisée (valeur avant / après)', save_form: can_edit and view.fields is not empty ? 'bo13-form' : null}) }}
 
     <div class="tm-bo13">
-        <nav class="tm-admin-panel tm-bo13-rubrics" aria-labelledby="bo13-rubrics">
-            <h2 id="bo13-rubrics" class="tm-card-title">Rubriques</h2>
-            <ul>
-                {% for key, label in rubrics %}
-                    <li><a href="{{ path('admin_settings', {rubric: key}) }}" class="tm-bo13-rubric{{ key == view.rubric ? ' is-active' }}"{% if key == view.rubric %} aria-current="page"{% endif %}>{{ label }}{% if key == 'paiement' %} <twig:Icon name="lock" size="xs" class="tm-icon--inherit" />{% endif %}</a></li>
-                {% endfor %}
-            </ul>
-        </nav>
+        {{ include('admin/settings/_rubrics.html.twig', {rubrics: rubrics, current: view.rubric}) }}
 
         <div class="tm-bo13-main">
             <section class="tm-admin-panel" aria-labelledby="bo13-title">

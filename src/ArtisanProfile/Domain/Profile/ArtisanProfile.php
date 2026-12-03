@@ -145,6 +145,28 @@ final class ArtisanProfile extends AggregateRoot
     }
 
     /**
+     * Back-office : correction des données de l'entreprise par un administrateur, à tout moment (raison sociale, nom
+     * commercial, forme, APE, TVA, siège). Le SIRET ne change pas (unicité RG-041, vérification) ; effet immédiat
+     * sur le profil public et la recherche.
+     */
+    public function correctCompany(CompanyDetails $company, \DateTimeImmutable $now): void
+    {
+        if ($company->siret->value !== $this->siret) {
+            throw new ArtisanRuleViolation('Le SIRET ne se modifie pas ici.');
+        }
+        $this->companyName = $company->companyName;
+        $this->tradeName = $company->tradeName;
+        $this->legalForm = $company->legalForm;
+        $this->ape = $company->ape;
+        $this->vatNumber = $company->vatNumber;
+        $this->vatStatus = $company->vatStatus;
+        $this->hqStreet = $company->hqStreet;
+        $this->hqPostalCode = $company->hqPostalCode;
+        $this->hqCity = $company->hqCity;
+        $this->publicProfileChanged($now);
+    }
+
+    /**
      * A03.3 — 1 à `pro.max_jobs` métiers distincts, dont un principal.
      *
      * @param list<JobId> $jobIds

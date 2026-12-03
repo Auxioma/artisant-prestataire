@@ -1,0 +1,102 @@
+{#-
+    Back-office « Messages de contact » : messages du formulaire de contact (P16), à traiter sans passer par la boîte
+    e-mail. Onglets par statut (nouveaux d'abord), recherche, message complet en panneau latéral, réponse par e-mail
+    (E-93) historisée, clôture / réouverture. Mêmes composants que la liste des clients (BO02).
+-#}
+{% extends 'admin/base.html.twig' %}
+{% set active_module = 'support' %}
+{% block title %}Messages de contact{% endblock %}
+{% set status_labels = {new: 'Nouveau', answered: 'Répondu', closed: 'Clôturé'} %}
+{% set status_variants = {new: 'pending', answered: 'available', closed: 'neutral'} %}
+{% macro status(s, labels, variants) %}<twig:Badge variant="{{ variants[s] ?? 'neutral' }}">{{ labels[s] ?? s }}</twig:Badge>{% endmacro %}
+{% block body %}
+    {% import _self as m %}
+    {% set base = {statut: filters.statut, q: filters.q ?: null} %}
+    {{ include('admin/_page_header.html.twig', {title: 'Messages de contact', crumbs: ['Activité'], subtitle: page.counts.new ~ ' message' ~ (page.counts.new > 1 ? 's') ~ ' à traiter'}) }}
+    <nav class="tm-admin-tabs" aria-label="Statut des messages">
+        {% for key, label in {new: 'À traiter', answered: 'Répondus', closed: 'Clôturés', tous: 'Tous'} %}
+            {% set n = key == 'tous' ? page.counts|reduce((a, b) => a + b, 0) : page.counts[key] ?? 0 %}
+            <a class="tm-admin-tab{{ filters.statut == key ? ' is-active' }}" href="{{ path('admin_support', {statut: key, q: filters.q ?: null}) }}"{{ filters.statut == key ? ' aria-current="page"' }}>{{ label }} ({{ n }})</a>
+        {% endfor %}
+    </nav>
+    <div class="tm-users{{ thread ? ' has-record' }}">
+        <section class="tm-admin-panel" aria-labelledby="liste-titre">
+            <h2 id="liste-titre" class="tm-visually-hidden">Liste des messages</h2>
+            <form method="get" class="tm-users__filters" role="search">
+                <input type="hidden" name="statut" value="{{ filters.statut }}">
+                <twig:Field id="q" name="q" type="search" label="Rechercher" value="{{ filters.q }}" placeholder="Nom, e-mail, référence" icon="search" />
+                <twig:Button type="submit" variant="secondary" icon="search" iconPosition="start">Rechercher</twig:Button>
+            </form>
+            <div class="tm-admin-table-wrap">
+                <table class="tm-admin-table">
+                    <thead><tr><th scope="col">Expéditeur</th><th scope="col">Motif</th><th scope="col">Message</th><th scope="col">Statut</th><th scope="col">Reçu le</th></tr></thead>
+                    <tbody>
+                    {% for msg in page.items %}
+                        <tr class="{{ msg.status == 'new' ? 'tm-support__unread' }}{{ thread and thread.message.id == msg.id ? ' is-selected' }}">
+                            <th scope="row"><a href="{{ path('admin_support', base|merge({page: page.page, message: msg.id})) }}">{{ msg.name }}</a><span class="tm-caption tm-support__email">{{ msg.email }}</span></th>
+                            <td>{{ msg.reason }}<span class="tm-caption tm-support__email">{{ msg.reference }}</span></td>
+                            <td class="tm-support__excerpt">{% if msg.attachment %}<twig:Icon name="paperclip" size="xs" class="tm-icon--inherit" /><span class="tm-visually-hidden">Avec pièce jointe : </span>{% endif %}{{ msg.excerpt }}</td>
+                            <td>{{ m.status(msg.status, status_labels, status_variants) }}{% if msg.replies > 0 %}<span class="tm-caption tm-support__email">{{ msg.replies }} réponse{{ msg.replies > 1 ? 's' }}</span>{% endif %}</td>
+                            <td>{{ msg.created_at|date('d/m/Y H:i', 'Europe/Paris') }}</td>
+                        </tr>
+                    {% else %}
+                        <tr><td colspan="5">{{ filters.statut == 'new' and filters.q == '' ? 'Aucun message à traiter.' : 'Aucun message ne correspond à ces critères.' }}</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {{ include('admin/_pagination.html.twig', {page: page, route: 'admin_support', params: base}) }}
+        </section>
+
+        {% if thread %}
+        {% set msg = thread.message %}
+        <aside class="tm-admin-panel tm-users__record tm-support__thread" aria-labelledby="fiche-titre">
+            <header class="tm-users__record-head">
+                <h2 id="fiche-titre" class="tm-card-title">{{ msg.reason }}</h2>
+                <a class="tm-users__close" href="{{ path('admin_support', base|merge({page: page.page})) }}" aria-label="Fermer le message"><twig:Icon name="x" size="sm" class="tm-icon--inherit" /></a>
+                <p class="tm-caption">Référence {{ msg.reference }} · reçu le {{ msg.createdAt|date('d/m/Y à H:i', 'Europe/Paris') }}</p>
+                <p>{{ m.status(thread.status, status_labels, status_variants) }}{% if thread.statusChangedAt %} <span class="tm-caption">depuis le {{ thread.statusChangedAt|date('d/m/Y à H:i', 'Europe/Paris') }}</span>{% endif %}</p>
+            </header>
+            <dl class="tm-facts">
+                <div><dt>Nom</dt><dd>{{ msg.name }}</dd></div>
+                <div><dt>E-mail</dt><dd><a href="mailto:{{ msg.email }}">{{ msg.email }}</a></dd></div>
+                <div><dt>Téléphone</dt><dd>{{ msg.phone ?? '—' }}</dd></div>
+                <div><dt>Demande concernée</dt><dd>{{ msg.requestReference ?? '—' }}</dd></div>
+                <div><dt>Compte</dt><dd>{{ msg.userId ? 'Utilisateur connecté' : 'Visiteur sans compte' }}</dd></div>
+                {% if msg.attachmentFileId %}<div><dt>Pièce jointe</dt><dd><a href="{{ path('admin_support_attachment', {id: msg.id}) }}">Télécharger</a></dd></div>{% endif %}
+            </dl>
+            <h3 class="tm-card-title">Message</h3>
+            <p class="tm-support__body">{{ msg.message }}</p>
+            {% if thread.replies is not empty %}
+                <h3 class="tm-card-title">Réponses envoyées</h3>
+                <ol class="tm-support__replies">
+                    {% for r in thread.replies %}
+                        <li><p class="tm-caption">{{ r.admin }} · {{ r.created_at|date('d/m/Y à H:i', 'Europe/Paris') }}</p><p class="tm-support__body">{{ r.body }}</p></li>
+                    {% endfor %}
+                </ol>
+            {% endif %}
+            {% if is_granted('admin.support.edit') %}
+                <form method="post" action="{{ path('admin_support_reply', {id: msg.id}) }}" class="tm-support__reply" data-turbo="false">
+                    <input type="hidden" name="_token" value="{{ csrf_token('admin_support_' ~ msg.id) }}">
+                    <input type="hidden" name="statut" value="{{ filters.statut }}"><input type="hidden" name="q" value="{{ filters.q }}">
+                    <div class="tm-field">
+                        <label class="tm-field__label" for="reply_body">Répondre à {{ msg.name }}</label>
+                        <div class="tm-field__control"><textarea class="tm-field__input tm-field__textarea" id="reply_body" name="body" rows="6" minlength="2" maxlength="5000" required aria-describedby="reply_help"></textarea></div>
+                        <p class="tm-caption" id="reply_help">Envoyée par e-mail à {{ msg.email }} avec la référence {{ msg.reference }}, puis gardée ici.</p>
+                    </div>
+                    <twig:Button type="submit" icon="send" iconPosition="start" block>Envoyer la réponse</twig:Button>
+                </form>
+                <form method="post" action="{{ path('admin_support_status', {id: msg.id}) }}" class="tm-users__actions" data-turbo="false">
+                    <input type="hidden" name="_token" value="{{ csrf_token('admin_support_' ~ msg.id) }}">
+                    <input type="hidden" name="statut" value="{{ filters.statut }}"><input type="hidden" name="q" value="{{ filters.q }}">
+                    {% if thread.status == 'closed' %}
+                        <twig:Button type="submit" variant="secondary" name="status" value="new" block>Rouvrir le message</twig:Button>
+                    {% else %}
+                        <twig:Button type="submit" variant="secondary" name="status" value="closed" block>{{ thread.status == 'answered' ? 'Clôturer' : 'Clôturer sans réponse' }}</twig:Button>
+                    {% endif %}
+                </form>
+            {% endif %}
+        </aside>
+        {% endif %}
+    </div>
+{% endblock %}

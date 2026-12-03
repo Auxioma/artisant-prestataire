@@ -19,4 +19,11 @@ final readonly class SecurityCurrentAdministrator implements CurrentAdministrato
 
         return $user instanceof AdminSecurityUser ? $user->id : null;
     }
+
+    public function name(): ?string
+    {
+        $user = $this->security->getUser();
+
+        return $user instanceof AdminSecurityUser ? $user->name : null;
+    }
 }

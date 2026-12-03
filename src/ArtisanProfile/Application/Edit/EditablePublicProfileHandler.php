@@ -41,6 +41,7 @@ final readonly class EditablePublicProfileHandler implements QueryHandler
             $this->completion->of($profile),
             $this->portfolio->projects($profile->id()->value, false),
             array_map(static fn (JobId $job): string => $job->value, $profile->jobIds()),
+            $profile->mainJobId()?->value,
         );
     }
 }

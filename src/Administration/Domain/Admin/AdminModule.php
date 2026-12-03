@@ -32,7 +32,7 @@ enum AdminModule: string
             self::Artisans => 'Artisans & vérification',
             self::Requests => 'Demandes & devis',
             self::Moderation => 'Modération',
-            self::Support => 'Support',
+            self::Support => 'Messages de contact',
             self::Catalog => 'Référentiel métiers',
             self::Geo => 'Zones géographiques',
             self::Plans => 'Forfaits & crédits',

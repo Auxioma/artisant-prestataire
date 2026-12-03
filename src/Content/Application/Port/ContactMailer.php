@@ -13,4 +13,7 @@ interface ContactMailer
 
     /** I-03 — alerte à la boîte du support (routage selon le motif). */
     public function alertSupport(ContactMessage $message): void;
+
+    /** E-93 — réponse du support, envoyée depuis le back-office. */
+    public function reply(ContactMessage $message, string $body): void;
 }

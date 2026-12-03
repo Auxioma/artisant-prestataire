@@ -45,7 +45,7 @@ final class SettingsAdminTest extends WebTestCase
     public function testEverySettingOutsideSeoBelongsToARubric(): void
     {
         foreach (SettingKey::cases() as $key) {
-            self::assertTrue(str_starts_with($key->value, 'seo.') || null !== SettingRubric::of($key), $key->value);
+            self::assertTrue(str_starts_with($key->value, 'seo.') || str_starts_with($key->value, 'vat.') || null !== SettingRubric::of($key), $key->value);
         }
     }
 

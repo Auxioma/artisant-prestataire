@@ -15,13 +15,13 @@ use App\Quote\Application\Revision\ReviseQuote;
 use App\Quote\Application\Revision\RevisionPreview;
 use App\Quote\Application\Revision\WithdrawQuote;
 use App\Quote\Application\Sending\SendQuote;
+use App\Quote\Application\Vat\OfferedVatRates;
 use App\Quote\Domain\Mention\MentionCheck;
 use App\Quote\Domain\Quote\LineType;
 use App\Quote\Domain\Quote\QuoteContent;
 use App\Quote\Domain\Quote\QuoteLine;
 use App\Quote\Domain\Quote\QuoteRuleViolation;
 use App\Quote\Domain\Quote\QuoteStatus;
-use App\Quote\Domain\Quote\VatRate;
 use App\Quote\Domain\Sending\QuoteSendingRefused;
 use App\Quote\Domain\Sending\RefusalReason;
 use App\Shared\Application\Bus\CommandBus;
@@ -51,7 +51,7 @@ final class QuoteEditorController extends AbstractController
     private const string CSRF = 'quote_editor';
     private const string UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/';
 
-    public function __construct(private readonly QueryBus $queries, private readonly CommandBus $commands, private readonly CurrentUser $user, private readonly IdGenerator $ids)
+    public function __construct(private readonly QueryBus $queries, private readonly CommandBus $commands, private readonly CurrentUser $user, private readonly IdGenerator $ids, private readonly OfferedVatRates $vatRates)
     {
     }
 
@@ -191,7 +191,8 @@ final class QuoteEditorController extends AbstractController
             'posted' => null === $error ? null : $request->request->all(),
             'error' => $error,
             'line_types' => LineType::cases(),
-            'vat_rates' => VatRate::cases(),
+            'vat_rates' => $this->vatRates->optionsFor($view->content),
+            'vat_default' => $this->vatRates->default()->value,
             'csrf_id' => self::CSRF,
             'quantity_scale' => 3,
             'sent' => QuoteStatus::Draft !== $view->status && !$revising,

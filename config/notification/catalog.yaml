@@ -280,6 +280,11 @@ notifications:
         recipient: "Artisan"
         channels: [email, in_app]
         variables: [prenom, metier_propose, retenu, metier, ajoute, motif, lien]
+    'E-93':
+        label: "Réponse du support à un message du formulaire de contact (back-office)"
+        recipient: "Tous"
+        channels: [email]
+        variables: [nom, reference, motif, reponse, extrait]
     'E-95':
         label: "Mise à jour des CGU / CGV"
         recipient: "Tous"

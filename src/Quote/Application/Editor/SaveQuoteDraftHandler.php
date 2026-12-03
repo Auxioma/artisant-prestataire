@@ -6,6 +6,7 @@ namespace App\Quote\Application\Editor;
 
 use App\ArtisanProfile\Application\Quote\QuoteIssuer;
 use App\ArtisanProfile\Application\Quote\QuoteIssuerView;
+use App\Quote\Application\Vat\OfferedVatRates;
 use App\Quote\Domain\Quote\Quote;
 use App\Quote\Domain\Quote\QuoteId;
 use App\Quote\Domain\Quote\QuoteRepository;
@@ -29,6 +30,7 @@ final readonly class SaveQuoteDraftHandler implements CommandHandler
         private ProRequestAccess $access,
         private QueryBus $queries,
         private SettingsProvider $settings,
+        private OfferedVatRates $vatRates,
         private Clock $clock,
     ) {
     }
@@ -40,8 +42,8 @@ final readonly class SaveQuoteDraftHandler implements CommandHandler
             throw new QuoteRuleViolation('Vous ne pouvez pas répondre à cette demande.');
         }
         $now = $this->clock->now();
-        $content = QuoteForm::content($command->input, $issuer->vatExempt, $this->settings->int(SettingKey::QuotesDefaultValidityDays));
         $quote = $this->quotes->findByRequestAndArtisan($command->requestId, $issuer->artisanId);
+        $content = QuoteForm::content($command->input, $issuer->vatExempt, $this->settings->int(SettingKey::QuotesDefaultValidityDays), $this->vatRates->acceptedFor($quote?->current()->content), $this->vatRates->default()->value);
         if (null === $quote) {
             $quote = Quote::draft(new QuoteId($command->quoteId), $command->requestId, $issuer->artisanId, $content, $now);
             $this->access->recordConsultation($issuer->artisanId, $command->requestId, $now);

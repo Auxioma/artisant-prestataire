@@ -95,8 +95,8 @@ final class QuoteRepositoryTest extends KernelTestCase
     {
         return new QuoteContent($subject, [
             new QuoteLine(LineType::Section, 'Intervention'),
-            new QuoteLine(LineType::Labour, 'Dépose', 'Dépose de l’ancien siphon', 1000, 'forfait', $labourCents - 1000, 0, VatRate::Intermediate),
-            new QuoteLine(LineType::Supply, 'Siphon PVC', null, 2500, 'u', 400, 0, VatRate::Intermediate),
+            new QuoteLine(LineType::Labour, 'Dépose', 'Dépose de l’ancien siphon', 1000, 'forfait', $labourCents - 1000, 0, VatRate::of(1000)),
+            new QuoteLine(LineType::Supply, 'Siphon PVC', null, 2500, 'u', 400, 0, VatRate::of(1000)),
         ], new QuoteConditions(30, 'Sous 8 jours', null, 'Paiement à réception', ['virement', 'chèque']), 0, Deposit::percent(3000));
     }
 }
