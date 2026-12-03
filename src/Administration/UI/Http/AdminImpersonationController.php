@@ -71,10 +71,12 @@ final class AdminImpersonationController extends AbstractController
             ip: $request->getClientIp(),
             context: ['reason' => $reason],
         ));
-        // Retour absolu : avec un hôte dédié au back-office (ADMIN_HOST), la connexion assistée a lieu sur le site public.
-        $token = $tickets->issue(new ImpersonationTicket($adminId, $admins->admins()[$adminId] ?? 'Administrateur', $userId, $reason, $request->getSchemeAndHttpHost().$return, $now));
-        $enter = $this->generateUrl('identity_impersonation_enter', ['token' => $token]);
+        // Retour relatif (même hôte) : une adresse absolue reconstruite derrière un proxy peut sortir en http:// et être
+        // bloquée par le navigateur depuis une page https://. Absolu seulement avec un hôte dédié au back-office
+        // (ADMIN_HOST) : la connexion assistée a alors lieu sur le site public.
         $dedicated = null !== $this->adminHost && '' !== $this->adminHost && null !== $this->publicUri && '' !== $this->publicUri;
+        $token = $tickets->issue(new ImpersonationTicket($adminId, $admins->admins()[$adminId] ?? 'Administrateur', $userId, $reason, ($dedicated ? $request->getSchemeAndHttpHost() : '').$return, $now));
+        $enter = $this->generateUrl('identity_impersonation_enter', ['token' => $token]);
 
         return $this->redirect(($dedicated ? rtrim((string) $this->publicUri, '/') : '').$enter, Response::HTTP_SEE_OTHER);
     }

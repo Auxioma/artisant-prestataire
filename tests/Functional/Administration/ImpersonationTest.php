@@ -76,8 +76,9 @@ final class ImpersonationTest extends WebTestCase
 
         // Fin : session du site fermée, retour au back-office toujours connecté.
         $page = $this->client->request('GET', '/espace-client');
+        self::assertSame('false', $page->filter('.tm-impersonation form')->attr('data-turbo'), 'navigation complète vers le back-office');
         $this->client->submit($page->filter('.tm-impersonation form')->form());
-        self::assertResponseRedirects('http://localhost/admin/clients?client='.self::CLIENT);
+        self::assertSame('/admin/clients?client='.self::CLIENT, $this->client->getResponse()->headers->get('Location'), 'retour relatif : jamais rétrogradé en http:// derrière un proxy');
         $this->client->followRedirect();
         self::assertResponseIsSuccessful();
         $this->client->request('GET', '/espace-client');
