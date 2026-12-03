@@ -23,6 +23,7 @@ use App\Shared\Application\Bus\QueryBus;
 use App\Shared\Application\Security\CurrentUser;
 use App\Shared\Application\Storage\FileReader;
 use App\Shared\Application\Storage\StoredFileNotFound;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -54,7 +55,7 @@ final class ProRequestsController extends AbstractController
     public function index(Request $request): Response
     {
         $filters = $this->filters($request);
-        $page = $this->queries->ask(new AvailableRequests($this->userId(), $this->filter($filters), max(1, $request->query->getInt('page', 1)), self::PER_PAGE));
+        $page = $this->queries->ask(new AvailableRequests($this->userId(), $this->filter($filters), max(1, RequestValue::int($request->query, 'page', 1)), self::PER_PAGE));
 
         return $this->render('pro/requests/index.html.twig', [
             'page' => $page instanceof ProRequestPage ? $page : null,

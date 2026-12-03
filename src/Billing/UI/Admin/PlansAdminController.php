@@ -21,6 +21,7 @@ use App\Shared\Application\Settings\InvalidSettingValue;
 use App\Shared\Application\Settings\SettingKey;
 use App\Shared\Application\Settings\SettingsProvider;
 use App\Shared\Domain\Identifier\IdGenerator;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -127,8 +128,8 @@ final class PlansAdminController extends AbstractController
         $list = static fn (string $v): array => array_values(array_map('intval', array_filter(array_map('trim', explode(',', $v)), static fn (string $x): bool => '' !== $x)));
         $order = $request->request->getString('order');
         $values = [
-            SettingKey::CreditsFreeOnSignup->value => $request->request->getInt('free'),
-            SettingKey::BillingGraceDays->value => $request->request->getInt('grace'),
+            SettingKey::CreditsFreeOnSignup->value => RequestValue::int($request->request, 'free'),
+            SettingKey::BillingGraceDays->value => RequestValue::int($request->request, 'grace'),
             SettingKey::CreditsAlertThresholds->value => $list($request->request->getString('thresholds')),
             SettingKey::CreditsPlanAlertPct->value => $list($request->request->getString('plan_alerts')),
             SettingKey::PlansRollover->value => $request->request->getBoolean('rollover'),

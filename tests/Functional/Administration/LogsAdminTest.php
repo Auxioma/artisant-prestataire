@@ -36,6 +36,11 @@ final class LogsAdminTest extends WebTestCase
 
         $page = $client->request('GET', '/admin/logs?module=billing&periode=7');
         self::assertCount(0, $page->filter('.tm-bo15-table'), 'aucune action billing de cet admin');
+        // « Filtrer » sans période ni module : champs vides envoyés tels quels par le formulaire (400 sous Symfony 8).
+        $client->request('GET', '/admin/logs?onglet=audit&q=&module=&admin=&periode=');
+        self::assertResponseIsSuccessful();
+        $client->request('GET', '/admin/logs?onglet=connexions&q=&admin=&periode=&page=');
+        self::assertResponseIsSuccessful();
         $page = $client->request('GET', '/admin/logs?onglet=connexions&admin=pas-un-id');
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('Connexions', $page->filter('#bo15-log')->text());

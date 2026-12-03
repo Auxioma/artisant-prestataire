@@ -15,6 +15,7 @@ use App\Shared\Application\Security\CurrentUser;
 use App\Shared\Domain\Audit\AuditRecord;
 use App\Shared\Domain\Identifier\IdGenerator;
 use App\Shared\Domain\Text\FrenchNumber;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -39,7 +40,7 @@ final class ProQuotesController extends AbstractController
     public function index(Request $request): Response
     {
         $filter = self::filter($request);
-        $page = $this->queries->ask(new ProQuotes($this->userId(), $filter, max(1, $request->query->getInt('page', 1))));
+        $page = $this->queries->ask(new ProQuotes($this->userId(), $filter, max(1, RequestValue::int($request->query, 'page', 1))));
 
         return $this->render('pro/quotes/index.html.twig', [
             'page' => $page instanceof ProQuotesPage ? $page : null,

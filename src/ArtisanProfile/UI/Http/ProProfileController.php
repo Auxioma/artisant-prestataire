@@ -27,6 +27,7 @@ use App\Shared\Application\Bus\CommandBus;
 use App\Shared\Application\Bus\QueryBus;
 use App\Shared\Application\Security\CurrentUser;
 use App\Shared\Domain\Identifier\IdGenerator;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
@@ -147,7 +148,7 @@ final class ProProfileController extends AbstractController
                 $r->getString('description'),
                 self::strings($r->all('strengths')),
                 self::strings($r->all('languages')),
-                '' === trim($r->getString('years')) ? null : $r->getInt('years'),
+                '' === trim($r->getString('years')) ? null : RequestValue::int($r, 'years'),
                 self::strings($r->all('clients')),
             ),
             'prestations' => new UpdateServices($userId, array_values(array_map(

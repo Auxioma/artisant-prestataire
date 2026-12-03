@@ -25,6 +25,7 @@ use App\Shared\Application\Messaging\ArtisanResponseTime;
 use App\Shared\Application\Review\PublicReviews;
 use App\Shared\Application\Security\CurrentUser;
 use App\Shared\Domain\Time\Clock;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -73,7 +74,7 @@ final class ArtisanProfilePageController extends AbstractController
             'hours_days' => OpeningHours::DAYS,
             'photo_kinds' => PortfolioEditor::KINDS,
             'response_minutes' => $this->queries->ask(new ArtisanResponseTime($id)),
-            'reviews' => $this->queries->ask(new PublicReviews($id, $request->query->getString('tri', 'recents'), $request->query->getString('note', 'toutes'), max(PublicReviews::PAGE, $request->query->getInt('avis', PublicReviews::PAGE)))),
+            'reviews' => $this->queries->ask(new PublicReviews($id, $request->query->getString('tri', 'recents'), $request->query->getString('note', 'toutes'), max(PublicReviews::PAGE, RequestValue::int($request->query, 'avis', PublicReviews::PAGE)))),
             'review_sorts' => PublicReviews::SORTS,
             'review_filters' => PublicReviews::FILTERS,
             // Maquette V2 : carte « Disponibilités » (14 prochains jours, créneaux ouverts de l'agenda).

@@ -15,6 +15,7 @@ use App\Shared\Application\Admin\AdminExportJournal;
 use App\Shared\Application\Bus\CommandBus;
 use App\Shared\Application\Bus\QueryBus;
 use App\Shared\Application\Security\CurrentAdministrator;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -53,7 +54,7 @@ final class CommunicationsController extends AbstractController
             && ('' === $recipient || str_contains(mb_strtolower($t->recipient), mb_strtolower($recipient)))
             && ('' === $channel || $t->has($channel))));
         $pages = max(1, (int) ceil(\count($filtered) / self::PER_PAGE));
-        $page = min($pages, max(1, $request->query->getInt('page', 1)));
+        $page = min($pages, max(1, RequestValue::int($request->query, 'page', 1)));
         $code = $request->query->getString('modele');
         $current = $this->detail('' !== $code ? $code : ($filtered[0]->code ?? ($all[0]->code ?? '')));
         $log = $this->queries->ask(new DeliveryLogQuery(
@@ -61,7 +62,7 @@ final class CommunicationsController extends AbstractController
             '' === $request->query->getString('journal_statut') ? null : $request->query->getString('journal_statut'),
             '' === $request->query->getString('journal_destinataire') ? null : $request->query->getString('journal_destinataire'),
             null,
-            max(1, $request->query->getInt('journal_page', 1)),
+            max(1, RequestValue::int($request->query, 'journal_page', 1)),
         ));
         \assert($log instanceof DeliveryLogPage);
         $recipients = array_values(array_unique(array_map(static fn (TemplateDetail $t): string => $t->recipient, $all)));
@@ -103,7 +104,7 @@ final class CommunicationsController extends AbstractController
             return $this->redirectToRoute('admin_notifications', ['modele' => $code, 'brouillon' => 1, '_fragment' => 'editeur'], Response::HTTP_SEE_OTHER);
         }
         if ('restore' === $action) {
-            $data = ['version' => $request->request->getInt('version')];
+            $data = ['version' => RequestValue::int($request->request, 'version')];
         }
         if ('test' === $action) {
             $data = ['to' => $this->getUser()?->getUserIdentifier() ?? ''];

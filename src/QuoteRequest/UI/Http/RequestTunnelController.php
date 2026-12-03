@@ -67,6 +67,7 @@ use App\Shared\Application\Storage\Port\ImageThumbnailer;
 use App\Shared\Application\Storage\StoredFileNotFound;
 use App\Shared\Domain\Exception\InvalidValue;
 use App\Shared\Domain\Identifier\IdGenerator;
+use App\Shared\UI\Http\RequestValue;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -359,7 +360,7 @@ final class RequestTunnelController extends AbstractController
         }
         $owner = $this->owner($request);
         $draft = $this->draft($owner);
-        $step = $request->request->getInt('step');
+        $step = RequestValue::int($request->request, 'step');
         if ($step < 1 || $step > ($draft->step ?? RequestDraftEditor::STEP_NEED)) {
             return new JsonResponse(['saved' => false], Response::HTTP_CONFLICT);
         }

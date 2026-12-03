@@ -10,6 +10,7 @@ use App\Shared\Application\Bus\CommandBus;
 use App\Shared\Application\Bus\QueryBus;
 use App\Shared\Application\Security\CurrentUser;
 use App\Shared\Application\Settings\SettingsProvider;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -77,6 +78,6 @@ abstract class AbstractSignupController extends AbstractController
     /** Corps de requête supérieur à post_max_size : PHP vide le formulaire (jeton compris) ; le signaler plutôt qu'un refus CSRF. */
     protected function isOversizedPost(Request $request): bool
     {
-        return $request->isMethod('POST') && 0 === $request->request->count() && 0 === $request->files->count() && $request->server->getInt('CONTENT_LENGTH') > 0;
+        return $request->isMethod('POST') && 0 === $request->request->count() && 0 === $request->files->count() && RequestValue::int($request->server, 'CONTENT_LENGTH') > 0;
     }
 }

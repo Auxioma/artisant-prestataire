@@ -16,6 +16,7 @@ use App\Search\Application\Directory\FeaturedArtisans;
 use App\Shared\Application\Bus\QueryBus;
 use App\Shared\Application\Settings\SettingKey;
 use App\Shared\Application\Settings\SettingsProvider;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -47,7 +48,7 @@ final class DirectoryController extends AbstractController
     #[Route('/nos-professionnels', name: 'search_directory', methods: ['GET'])]
     public function index(Request $request): Response
     {
-        return $this->directory($request, max(self::FIRST_PAGE, $request->query->getInt('page', self::FIRST_PAGE)));
+        return $this->directory($request, max(self::FIRST_PAGE, RequestValue::int($request->query, 'page', self::FIRST_PAGE)));
     }
 
     #[Route('/nos-professionnels/page/{page}', name: 'search_directory_page', requirements: ['page' => '[1-9][0-9]{0,3}'], methods: ['GET'])]

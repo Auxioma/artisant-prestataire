@@ -22,6 +22,7 @@ use App\Shared\Application\Bus\CommandBus;
 use App\Shared\Application\Bus\Query;
 use App\Shared\Application\Bus\QueryBus;
 use App\Shared\Application\Security\CurrentAdministrator;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -92,7 +93,7 @@ final class HomeCmsController extends AbstractController
     {
         $this->assertCsrf($request, 'admin_cms_move_'.$type);
 
-        return $this->run(new MoveHomeBlock($this->adminId(), $type, $request->request->getInt('offset')), null, []);
+        return $this->run(new MoveHomeBlock($this->adminId(), $type, RequestValue::int($request->request, 'offset')), null, []);
     }
 
     #[Route('/accueil/publier', name: 'admin_cms_publish', methods: ['POST'])]

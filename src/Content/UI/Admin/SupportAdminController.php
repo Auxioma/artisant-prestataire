@@ -16,6 +16,7 @@ use App\Shared\Application\Bus\QueryBus;
 use App\Shared\Application\Security\CurrentAdministrator;
 use App\Shared\Application\Storage\FileReader;
 use App\Shared\Application\Storage\StoredFileNotFound;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Request;
@@ -47,7 +48,7 @@ final class SupportAdminController extends AbstractController
         $filters = ['statut' => $request->query->getString('statut', 'new'), 'q' => mb_substr(trim($request->query->getString('q')), 0, 100)];
         $status = \in_array($filters['statut'], ChangeContactMessageStatus::STATUSES, true) ? $filters['statut'] : null;
         $filters['statut'] = $status ?? 'tous';
-        $page = $this->queries->ask(new ContactInbox($status, $filters['q'], max(1, $request->query->getInt('page', 1)), self::PER_PAGE));
+        $page = $this->queries->ask(new ContactInbox($status, $filters['q'], max(1, RequestValue::int($request->query, 'page', 1)), self::PER_PAGE));
         \assert($page instanceof ContactInboxPage);
         $selected = $request->query->getString('message');
         $thread = '' === $selected ? null : $this->queries->ask(new ContactThread($selected));

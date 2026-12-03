@@ -42,7 +42,7 @@ final class DesignSystemController extends AbstractController
         if (!\in_array($variant, ['visitor', 'client', 'artisan', 'tunnel'], true)) {
             $variant = 'visitor';
         }
-        $remaining = $request->query->getInt('credits', 72);
+        $remaining = RequestValue::int($request->query, 'credits', 72);
         $state = 0 === $remaining ? 'exhausted' : ($remaining <= 20 ? 'alert' : 'normal');
 
         return $this->render('dev/layout.html.twig', [

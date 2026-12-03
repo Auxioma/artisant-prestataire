@@ -12,6 +12,7 @@ use App\Notification\Application\Port\InAppNotifications;
 use App\Shared\Application\Bus\CommandBus;
 use App\Shared\Application\Bus\QueryBus;
 use App\Shared\Application\Security\CurrentUser;
+use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -38,7 +39,7 @@ final class NotificationCenterController extends AbstractController
     public function index(Request $request, string $space): Response
     {
         $type = NotificationType::tryFrom($request->query->getString('type'));
-        $view = $this->queries->ask(new NotificationCenter($this->userId(), $type?->value, max(1, $request->query->getInt('page', 1))));
+        $view = $this->queries->ask(new NotificationCenter($this->userId(), $type?->value, max(1, RequestValue::int($request->query, 'page', 1))));
         \assert($view instanceof NotificationCenterView);
 
         return $this->render('notifications/index.html.twig', [
