@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Traitements en arrière-plan sur Plesk, sans accès root (docs/exploitation.md §1 : worker, outbox-relay, scheduler).
-# À lancer CHAQUE MINUTE par une tâche planifiée de l'abonnement (Plesk → Tâches planifiées, ou `crontab -e`) :
+# À lancer CHAQUE MINUTE par une tâche planifiée DE L'ABONNEMENT (Sites Web et domaines → trouvemoi.pro → Tâches
+# planifiées ; utilisateur système de l'abonnement, jamais root ni www-data) :
 #   * * * * * bash /var/www/vhosts/trouvemoi.pro/httpdocs/tools/deploy/plesk-workers.sh
+# Jamais par `crontab -e` en SSH : Plesk réécrit la crontab de l'utilisateur depuis sa propre liste et l'effacerait.
 # Chaque processus tient un verrou (flock) : jamais deux instances ; s'il s'arrête (fin de --time-limit, plantage,
 # `messenger:stop-workers` au déploiement), la minute suivante le relance sur le code à jour.
 set -u
