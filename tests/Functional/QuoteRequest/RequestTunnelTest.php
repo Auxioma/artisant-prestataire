@@ -143,6 +143,7 @@ final class RequestTunnelTest extends WebTestCase
         $crawler = $this->client->followRedirect();
         self::assertStringContainsString('« faux.png » : Ce fichier n’est pas accepté', $crawler->filter('.tm-toasts')->text());
         self::assertSelectorTextContains('.tm-request-file', 'Analyse de sécurité');
+        self::assertNull($crawler->filter('.tm-request-file__preview')->attr('href'), 'pas de lien vers une photo encore en analyse (404)');
 
         // Envoi avec progression (JavaScript) : refus renvoyés en JSON, pour être affichés au visiteur.
         $crawler = $this->client->request('GET', '/demande-de-devis/3');
@@ -161,6 +162,7 @@ final class RequestTunnelTest extends WebTestCase
         \assert($scan instanceof ScanQuarantinedFile);
         $scan(new FileQuarantined($fileId, 'request_photo', new \DateTimeImmutable()));
         $crawler = $this->client->request('GET', '/demande-de-devis/3');
+        self::assertNotNull($crawler->filter('.tm-request-file__preview')->attr('href'), 'photo analysée : lien vers la photo entière');
         $this->client->request('GET', (string) $crawler->filter('.tm-request-file img')->attr('src'));
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('no-store', (string) $this->client->getResponse()->headers->get('Cache-Control'), 'aperçu jamais mis en cache');

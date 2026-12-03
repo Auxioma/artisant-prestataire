@@ -79,6 +79,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\RateLimiter\RateLimit;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Routing\Attribute\Route;
 
@@ -258,8 +259,10 @@ final class RequestTunnelController extends AbstractController
         $error = match (true) {
             null === $owner->userId && !$awaitingActivation => 'Créez votre compte ou connectez-vous (étape « Coordonnées ») pour envoyer votre demande : votre brouillon est conservé.',
             !$request->request->getBoolean('confirm') => self::CONFIRM_MESSAGE,
-            !$this->submitLimiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted() => 'Vous avez déjà envoyé plusieurs demandes : merci de réessayer dans une heure.',
-            default => $this->captchaError($request),
+            default => $this->captchaError($request)
+                // Limite comptée après le captcha (un essai refusé ne l'entame pas), par compte quand il existe : sur
+                // mobile, l'adresse IP est partagée par de nombreux abonnés de l'opérateur.
+                ?? self::limitError($this->submitLimiter->create(null !== $owner->userId ? 'u:'.$owner->userId : ($request->getClientIp() ?? 'unknown'))->consume(), 'Vous avez déjà envoyé plusieurs demandes'),
         };
         if (null !== $error) {
             return $this->page($request, $owner, RequestDraftEditor::STEP_RECAP, new DraftRejected($error, self::CONFIRM_MESSAGE === $error ? ['confirm' => 'Cochez cette case pour envoyer votre demande.'] : []), $request->request->all());
@@ -279,6 +282,17 @@ final class RequestTunnelController extends AbstractController
         }
 
         return $this->redirectToRoute('request_sent', ['id' => $requestId], Response::HTTP_SEE_OTHER);
+    }
+
+    /** Refus d'une limite d'envoi avec le délai réel (« dans 12 minutes ») plutôt qu'une heure forfaitaire. */
+    private static function limitError(RateLimit $limit, string $reason): ?string
+    {
+        if ($limit->isAccepted()) {
+            return null;
+        }
+        $minutes = max(1, (int) ceil(($limit->getRetryAfter()->getTimestamp() - time()) / 60));
+
+        return \sprintf('%s : merci de réessayer dans %d minute%s.', $reason, $minutes, $minutes > 1 ? 's' : '');
     }
 
     private function captchaError(Request $request): ?string
@@ -317,10 +331,8 @@ final class RequestTunnelController extends AbstractController
         if ([] !== $errors) {
             throw new DraftRejected('Certaines informations sont manquantes.', $errors);
         }
-        if (!$this->signupLimiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
-            throw new DraftRejected('Trop de tentatives d’inscription depuis votre connexion. Réessayez dans une heure.');
-        }
-        $captcha = $this->captchaError($request);
+        $captcha = $this->captchaError($request)
+            ?? self::limitError($this->signupLimiter->create($request->getClientIp() ?? 'unknown')->consume(), 'Trop de tentatives d’inscription depuis votre connexion');
         if (null !== $captcha) {
             throw new DraftRejected($captcha);
         }

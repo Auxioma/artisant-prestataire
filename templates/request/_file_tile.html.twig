@@ -3,7 +3,8 @@
 {% set status = file.status ?? 'uploading' %}
 {% set view_url = file ? path('request_upload_view', {id: file.fileId}) : '' %}
 <li class="tm-request-file" data-file-id="{{ file.fileId ?? '' }}" data-status="{{ status }}">
-    <a class="tm-request-file__preview" href="{{ view_url ?: '#' }}" target="_blank" rel="noopener" data-role="preview"{{ status != 'available' ? ' aria-disabled="true" tabindex="-1"' }}>
+    {#- Lien seulement une fois l'analyse antivirus terminée : avant, la photo n'est pas encore servie (404). -#}
+    <a class="tm-request-file__preview"{% if status == 'available' %} href="{{ view_url }}"{% else %} aria-disabled="true"{% endif %} data-view="{{ view_url }}" target="_blank" rel="noopener" data-role="preview">
         <img src="{{ file and file.image and status == 'available' ? view_url ~ '?vignette=1' : '' }}" alt="{{ file ? 'Photo ajoutée : ' ~ file.name ~ ' (ouvrir en grand)' : '' }}" loading="lazy" decoding="async" data-role="image"{{ not (file and file.image and status == 'available') ? ' hidden' }}>
         <span class="tm-request-file__icon" data-role="icon"{{ file and file.image and status == 'available' ? ' hidden' }}><twig:Icon name="{{ file and file.image ? 'camera' : 'file' }}" /></span>
     </a>
