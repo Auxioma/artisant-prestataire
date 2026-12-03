@@ -66,7 +66,7 @@ final readonly class DbalAppointmentReader implements AppointmentReader, Appoint
             return null;
         }
         $r = $this->connection->fetchAssociative(
-            'SELECT a.*, x.* FROM quote.appointment a JOIN ('.self::PARTIES.") x ON x.quote_id = a.quote_id WHERE a.quote_id = :q ORDER BY (a.status IN ('proposed', 'confirmed')) DESC, a.created_at DESC LIMIT 1",
+            'SELECT a.*, x.* FROM quote.appointment a JOIN ('.self::PARTIES.") x ON x.quote_id = a.quote_id WHERE a.quote_id = :q ORDER BY CASE WHEN a.status IN ('proposed', 'confirmed') THEN 0 WHEN a.status = 'completed' THEN 1 ELSE 2 END, a.created_at DESC LIMIT 1",
             ['q' => $quoteId],
         );
 

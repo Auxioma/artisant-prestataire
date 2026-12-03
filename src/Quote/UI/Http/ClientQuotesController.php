@@ -17,6 +17,7 @@ use App\Quote\Domain\Quote\QuoteRuleViolation;
 use App\QuoteRequest\Application\Port\ClientRequestReader;
 use App\Shared\Application\Bus\CommandBus;
 use App\Shared\Application\Bus\QueryBus;
+use App\Shared\Application\Review\ClientReviewStatus;
 use App\Shared\Application\Security\CurrentUser;
 use App\Shared\Application\Settings\SettingKey;
 use App\Shared\Application\Settings\SettingsProvider;
@@ -54,6 +55,7 @@ final class ClientQuotesController extends AbstractController
         return $this->render('client/quotes/compare.html.twig', [
             'view' => $view,
             'appointment' => null === $accepted ? null : $this->queries->ask(new QuoteAppointment($this->userId(), $accepted->quoteId)),
+            'review' => null === $accepted ? null : $this->queries->ask(new ClientReviewStatus($this->userId(), $id)),
             'today' => new \DateTimeImmutable(),
             'cancel_min_hours' => $this->settings->int(SettingKey::QuotesCancelAcceptanceMinHoursBeforeAppointment),
             'reasons' => ClientRefusalReason::cases(),
