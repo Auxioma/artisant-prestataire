@@ -18,12 +18,10 @@ use App\Shared\Application\Security\IpAnonymizer;
 use App\Shared\Domain\Identifier\IdGenerator;
 use App\Shared\Domain\Time\Clock;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
 /** A01 (choix du type de compte) et A02 (inscription client). */
@@ -39,8 +37,6 @@ final class RegistrationController extends AbstractController
         private readonly IpAnonymizer $ipAnonymizer,
         private readonly IdGenerator $ids,
         private readonly Clock $clock,
-        #[Autowire(service: 'limiter.signup')]
-        private readonly RateLimiterFactoryInterface $signupLimiter,
     ) {
     }
 
@@ -63,15 +59,10 @@ final class RegistrationController extends AbstractController
         $form = $this->createForm(ClientRegistrationType::class, $data, ['password_min_length' => $this->passwordPolicy->minLength()]);
         $form->handleRequest($request);
 
-        if ($form->isSubmitted()) {
-            $limit = $this->signupLimiter->create($request->getClientIp() ?? 'unknown')->consume();
-            if (!$limit->isAccepted()) {
-                $form->addError(new FormError('Trop de tentatives d’inscription depuis votre connexion. Réessayez dans une heure.'));
-            } elseif ($form->isValid()) {
-                $response = $this->register($request, $data, $form);
-                if (null !== $response) {
-                    return $response;
-                }
+        if ($form->isSubmitted() && $form->isValid()) {
+            $response = $this->register($request, $data, $form);
+            if (null !== $response) {
+                return $response;
             }
         }
 

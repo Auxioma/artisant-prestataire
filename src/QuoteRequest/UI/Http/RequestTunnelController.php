@@ -113,8 +113,6 @@ final class RequestTunnelController extends AbstractController
         private readonly IpAnonymizer $ipAnonymizer,
         #[Autowire(service: 'limiter.request_submit')]
         private readonly RateLimiterFactory $submitLimiter,
-        #[Autowire(service: 'limiter.signup')]
-        private readonly RateLimiterFactory $signupLimiter,
         private readonly LoggerInterface $logger,
     ) {
     }
@@ -290,7 +288,7 @@ final class RequestTunnelController extends AbstractController
 
     /**
      * P11.6 (Figma 5:162) — compte créé dans le tunnel (A02 : CGU, mot de passe — ou aucun avec « Créer mon compte plus
-     * tard », lien magique —, téléphone ; limite). Même issue
+     * tard », lien magique —, téléphone). Même issue
      * que l'adresse soit nouvelle ou déjà inscrite (anti-énumération) : l'identifiant réservé est noté sur le brouillon,
      * la demande partira à l'activation (E-11).
      */
@@ -312,10 +310,6 @@ final class RequestTunnelController extends AbstractController
         }
         if ([] !== $errors) {
             throw new DraftRejected('Certaines informations sont manquantes.', $errors);
-        }
-        $limit = self::limitError($this->signupLimiter->create($request->getClientIp() ?? 'unknown')->consume(), 'Trop de tentatives d’inscription depuis votre connexion');
-        if (null !== $limit) {
-            throw new DraftRejected($limit);
         }
         $postalCode = $draft->address['postal_code'] ?? throw new DraftRejected('Indiquez d’abord le lieu de l’intervention.');
         $userId = $this->ids->next();

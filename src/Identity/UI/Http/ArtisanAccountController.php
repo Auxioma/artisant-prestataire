@@ -26,7 +26,6 @@ use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\User\UserProviderInterface;
 
@@ -48,8 +47,6 @@ final class ArtisanAccountController extends AbstractController
         private readonly Security $security,
         #[Autowire(service: 'App\Identity\Infrastructure\Security\UserProvider')]
         private readonly UserProviderInterface $users,
-        #[Autowire(service: 'limiter.signup')]
-        private readonly RateLimiterFactoryInterface $signupLimiter,
     ) {
     }
 
@@ -69,14 +66,10 @@ final class ArtisanAccountController extends AbstractController
         $form = $this->createForm(ArtisanAccountType::class, $data, ['password_min_length' => $this->passwordPolicy->minLength()]);
         $form->handleRequest($request);
 
-        if ($form->isSubmitted()) {
-            if (!$this->signupLimiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
-                $form->addError(new FormError('Trop de tentatives d’inscription depuis votre connexion. Réessayez dans une heure.'));
-            } elseif ($form->isValid()) {
-                $response = $this->register($request, $data, $form);
-                if (null !== $response) {
-                    return $response;
-                }
+        if ($form->isSubmitted() && $form->isValid()) {
+            $response = $this->register($request, $data, $form);
+            if (null !== $response) {
+                return $response;
             }
         }
 
