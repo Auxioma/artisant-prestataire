@@ -12,7 +12,6 @@ use App\Catalog\Domain\Event\JobProposalDecided;
 use App\Identity\Application\Legal\PublishLegalDocument;
 use App\Shared\Application\Bus\CommandBus;
 use App\Shared\Infrastructure\Persistence\DbalValue;
-use App\Tests\Support\Fake\AcceptingHumanVerification;
 use App\Tests\Support\Fake\FakeCompanyRegistry;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -60,7 +59,7 @@ final class ArtisanSignupTest extends WebTestCase
             'password' => ['first' => self::PASSWORD, 'second' => self::PASSWORD], 'terms' => '1',
             'legalVersions' => (string) $crawler->filter('#artisan_account_legalVersions')->attr('value'),
             '_token' => (string) $crawler->filter('#artisan_account__token')->attr('value'),
-        ], static fn ($v): bool => null !== $v), 'cf-turnstile-response' => AcceptingHumanVerification::HUMAN]);
+        ], static fn ($v): bool => null !== $v)]);
     }
 
     /** @param array<string, string> $fields */

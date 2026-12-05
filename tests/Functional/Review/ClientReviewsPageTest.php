@@ -13,8 +13,6 @@ use App\Quote\Application\Sending\SendQuote;
 use App\QuoteRequest\Application\Dispatch\DispatchQuoteRequest;
 use App\QuoteRequest\Application\Submission\SubmitQuoteRequest;
 use App\Review\Application\Review\SendReviewInvitations;
-use App\Shared\Application\Storage\ScanQuarantinedFile;
-use App\Shared\Domain\Storage\FileQuarantined;
 use App\Shared\Infrastructure\Persistence\DbalValue;
 use App\Tests\Support\ArtisanDossier;
 use App\Tests\Support\StorageSamples;
@@ -108,9 +106,6 @@ final class ClientReviewsPageTest extends WebTestCase
         $photo = DbalValue::string($this->connection->fetchOne('SELECT photos->>0 FROM review.review'));
 
         // Photo : lisible par l'auteur une fois analysée, pas par un visiteur tant que l'avis n'est pas publié.
-        $scan = self::getContainer()->get(ScanQuarantinedFile::class);
-        \assert($scan instanceof ScanQuarantinedFile);
-        $scan(new FileQuarantined($photo, 'review_photo', new \DateTimeImmutable()));
         $this->client->request('GET', '/avis/'.$id.'/photos/'.$photo);
         self::assertResponseIsSuccessful();
 

@@ -10,9 +10,7 @@ use App\Shared\Application\Bus\CommandBus;
 use App\Shared\Application\Bus\QueryBus;
 use App\Shared\Application\Identity\UserContact;
 use App\Shared\Application\Identity\UserContactDetails;
-use App\Shared\Application\Integration\ExternalServiceUnavailable;
 use App\Shared\Application\Security\CurrentUser;
-use App\Shared\Application\Security\HumanVerification;
 use App\Shared\Application\Security\IpAnonymizer;
 use App\Shared\Application\Settings\SettingKey;
 use App\Shared\Application\Settings\SettingsProvider;
@@ -33,8 +31,6 @@ use Symfony\Component\Routing\Attribute\Route;
  */
 final class ContactController extends AbstractController
 {
-    private const string TURNSTILE_FIELD = 'cf-turnstile-response';
-    private const string CAPTCHA_ACTION = 'contact';
     private const string FLASH = 'contact_sent';
     private const int PREFILL_MAX = 500;
 
@@ -43,7 +39,6 @@ final class ContactController extends AbstractController
         private readonly QueryBus $queries,
         private readonly SettingsProvider $settings,
         private readonly CurrentUser $currentUser,
-        private readonly HumanVerification $humans,
         private readonly IpAnonymizer $ipAnonymizer,
         private readonly IdGenerator $ids,
         #[Autowire(service: 'limiter.contact')]
@@ -119,7 +114,7 @@ final class ContactController extends AbstractController
         ], new Response(status: $status));
     }
 
-    /** @return array<string, string> erreurs de contrôle (jeton, limite d'envoi, captcha) */
+    /** @return array<string, string> erreurs de contrôle (jeton, limite d'envoi) */
     private function guard(Request $request): array
     {
         if (!$this->isCsrfTokenValid('submit', $request->request->getString('_token'))) {
@@ -127,13 +122,6 @@ final class ContactController extends AbstractController
         }
         if (!$this->limiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
             return ['_limit' => 'Vous avez déjà envoyé plusieurs messages : merci de réessayer dans une heure.'];
-        }
-        try {
-            if (!$this->humans->verify($request->request->getString(self::TURNSTILE_FIELD), $request->getClientIp(), self::CAPTCHA_ACTION)) {
-                return ['_form' => 'La vérification anti-robot a échoué. Merci de réessayer.'];
-            }
-        } catch (ExternalServiceUnavailable) {
-            return ['_form' => 'Le service de vérification anti-robot est momentanément indisponible. Merci de réessayer dans quelques minutes.'];
         }
 
         return [];

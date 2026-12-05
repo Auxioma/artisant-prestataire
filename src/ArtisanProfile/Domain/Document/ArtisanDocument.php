@@ -50,20 +50,11 @@ final class ArtisanDocument extends AggregateRoot
         return new self($id, $artisanId, $type, $subject, $fileId, $originalName, $expiresOn, $now);
     }
 
-    /** Analyse antivirus réussie : à contrôler par un administrateur habilité (BO03). */
+    /** Fichier reçu et disponible : à contrôler par un administrateur habilité (BO03). */
     public function markScanned(\DateTimeImmutable $now): void
     {
         if (DocumentStatus::Quarantined === $this->status) {
             $this->status = DocumentStatus::PendingReview;
-            $this->updatedAt = $now;
-        }
-    }
-
-    public function markRejectedByScan(\DateTimeImmutable $now): void
-    {
-        if (DocumentStatus::Quarantined === $this->status) {
-            $this->status = DocumentStatus::Rejected;
-            $this->reason = 'antivirus';
             $this->updatedAt = $now;
         }
     }

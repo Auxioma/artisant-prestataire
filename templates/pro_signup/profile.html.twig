@@ -11,7 +11,7 @@
     {% set logo_url = logo_ready ? path('artisan_signup_logo') : null %}
     <div class="tm-profile-step">
         <div class="tm-signup__fields">
-            {% if logo_saved %}<div class="tm-form-success" role="status"><twig:Icon name="check" size="sm" class="tm-icon--inherit" /><p>Logo reçu : il apparaîtra dès la fin de son analyse.</p></div>{% endif %}
+            {% if logo_saved %}<div class="tm-form-success" role="status"><twig:Icon name="check" size="sm" class="tm-icon--inherit" /><p>Logo enregistré.</p></div>{% endif %}
 
             <form method="post" enctype="multipart/form-data" id="profile_form" class="tm-signup__fields" novalidate data-turbo="false">
                 <input type="hidden" name="_token" value="{{ csrf_token('artisan_profile') }}">

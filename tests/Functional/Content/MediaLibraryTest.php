@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Content;
 
 use App\Content\Application\Media\GenerateMediaVariants;
-use App\Shared\Application\Storage\ScanQuarantinedFile;
 use App\Shared\Domain\Storage\FileAvailable;
-use App\Shared\Domain\Storage\FileQuarantined;
 use App\Shared\Infrastructure\Persistence\DbalValue;
 use App\Tests\Support\AdminSession;
 use App\Tests\Support\StorageSamples;
@@ -62,16 +60,14 @@ final class MediaLibraryTest extends WebTestCase
         $this->submit('Artisan posant un carrelage (fictif)', StorageSamples::png(1200, 600));
         self::assertResponseRedirects('/admin/cms/medias');
         $page = $this->client->followRedirect();
-        self::assertStringContainsString('Analyse et conversion en cours', $page->filter('.tm-media-grid')->text());
+        self::assertStringContainsString('Conversion en cours', $page->filter('.tm-media-grid')->text());
 
-        // Worker : analyse antivirus puis variantes.
+        // Worker : variantes.
         $media = $this->connection->fetchAssociative('SELECT id, file_id FROM content.media');
         \assert(\is_array($media));
         $file = DbalValue::string($media['file_id']);
-        $scan = self::getContainer()->get(ScanQuarantinedFile::class);
         $generate = self::getContainer()->get(GenerateMediaVariants::class);
-        \assert($scan instanceof ScanQuarantinedFile && $generate instanceof GenerateMediaVariants);
-        $scan(new FileQuarantined($file, 'media', new \DateTimeImmutable()));
+        \assert($generate instanceof GenerateMediaVariants);
         $generate(new FileAvailable($file, 'media', new \DateTimeImmutable()));
         $row = $this->connection->fetchAssociative('SELECT status, width, height, variants::text AS variants FROM content.media');
         \assert(\is_array($row));

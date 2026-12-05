@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\ArtisanProfile\Domain\Document;
 
-/** quarantined → pending_review (fichier sain) | rejected (antivirus) ; pending_review → approved | rejected (BO03, T-210) ; → expired (T-212) ; remplacé → shredded. */
+/** quarantined (dépôts antérieurs à la suppression de l’antivirus) → pending_review ; pending_review → approved | rejected (BO03, T-210) ; → expired (T-212) ; remplacé → shredded. */
 enum DocumentStatus: string
 {
     case Quarantined = 'quarantined';

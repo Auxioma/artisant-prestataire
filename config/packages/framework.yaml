@@ -44,10 +44,6 @@ framework:
                 timeout: 10
                 max_duration: 20
                 retry_failed: { max_retries: 1 }
-            turnstile.client:
-                base_uri: 'https://challenges.cloudflare.com/turnstile/v0/'
-                timeout: 5
-                max_duration: 8
             # Stripe (T-602, ADR-0009) : transport de stripe-php ; reprises à la charge du worker (requêtes idempotentes).
             stripe.client:
                 base_uri: 'https://api.stripe.com/'

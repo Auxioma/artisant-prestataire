@@ -15,7 +15,6 @@ use App\Shared\Application\Bus\QueryBus;
 use App\Shared\Infrastructure\Persistence\DbalValue;
 use App\Tests\Support\AdminSession;
 use App\Tests\Support\ArtisanDossier;
-use App\Tests\Support\Fake\AcceptingHumanVerification;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -125,7 +124,7 @@ final class JobProposalTest extends WebTestCase
         $this->client->request('POST', '/demande-de-devis/4', ['_token' => $token, 'action' => 'continue', 'address' => '12 rue fictive', 'timing' => 'week', 'occupant_status' => 'owner']);
         $this->client->request('POST', '/demande-de-devis/5', ['_token' => $token, 'action' => 'continue', 'contact_preference' => 'phone_after_acceptance', 'phone' => '06 12 34 56 78']);
         self::assertResponseRedirects('/demande-de-devis/6', 303);
-        $this->client->request('POST', '/demande-de-devis/6', ['_token' => $token, 'action' => 'send', 'confirm' => '1', 'cf-turnstile-response' => AcceptingHumanVerification::HUMAN]);
+        $this->client->request('POST', '/demande-de-devis/6', ['_token' => $token, 'action' => 'send', 'confirm' => '1']);
         self::assertResponseRedirects();
         self::assertSame(1, preg_match('~/envoyee/([0-9a-f-]{36})$~', (string) $this->client->getResponse()->headers->get('Location'), $m));
 

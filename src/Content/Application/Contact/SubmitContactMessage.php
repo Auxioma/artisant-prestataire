@@ -6,7 +6,7 @@ namespace App\Content\Application\Contact;
 
 use App\Shared\Application\Bus\Command;
 
-/** P16 — message du formulaire de contact (captcha et limite d'envoi contrôlés en amont). */
+/** P16 — message du formulaire de contact (limite d'envoi contrôlée en amont). */
 final readonly class SubmitContactMessage implements Command
 {
     public function __construct(

@@ -6,7 +6,6 @@ namespace App\Tests\Functional\Shared;
 
 use App\Identity\Application\Command\RegisterUser;
 use App\Shared\Application\Bus\CommandBus;
-use App\Tests\Support\Fake\AcceptingHumanVerification;
 use Monolog\Handler\FingersCrossedHandler;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
@@ -46,7 +45,6 @@ final class LogsWithoutPersonalDataTest extends WebTestCase
         $client->request('POST', '/contact', [
             '_token' => 'csrf-token', 'reason' => 'Mon compte', 'name' => 'Dominique Journal', 'email' => self::EMAIL, 'phone' => self::PHONE,
             'message' => 'Bonjour, je souhaite modifier les informations de mon compte, merci.', 'consent' => '1',
-            'cf-turnstile-response' => AcceptingHumanVerification::HUMAN,
         ]);
 
         $buffer->activate();

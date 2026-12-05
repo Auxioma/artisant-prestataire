@@ -30,7 +30,6 @@ final class ExternalHttpClientsTest extends KernelTestCase
         yield 'geocoding.client' => ['geocoding.client', 'data.geopf.fr'];
         yield 'sirene.client' => ['sirene.client', 'api.insee.fr'];
         yield 'vies.client' => ['vies.client', 'ec.europa.eu'];
-        yield 'turnstile.client' => ['turnstile.client', 'challenges.cloudflare.com'];
         yield 'hibp.client' => ['hibp.client', 'api.pwnedpasswords.com'];
         yield 'stripe.client' => ['stripe.client', 'api.stripe.com'];
     }

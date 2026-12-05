@@ -190,7 +190,7 @@ final class ArtisanSignupStepsTest extends TestCase
         $this->profileAtStep(6)->submit($description, $this->now);
     }
 
-    public function testDocumentLifecycleFollowsTheAntivirus(): void
+    public function testDocumentLifecycle(): void
     {
         $document = ArtisanDocument::upload('0190f5e4-0000-7000-8000-000000000d01', '0190f5e4-0000-7000-8000-000000000c02', 'kbis', null, '0190f5e4-0000-7000-8000-000000000f01', 'kbis.pdf', null, $this->now);
         self::assertSame(DocumentStatus::Quarantined, $document->status());
@@ -198,8 +198,6 @@ final class ArtisanSignupStepsTest extends TestCase
 
         $document->markScanned($this->now);
         self::assertSame(DocumentStatus::PendingReview, $document->status());
-        $document->markRejectedByScan($this->now);
-        self::assertSame(DocumentStatus::PendingReview, $document->status(), 'un fichier déjà jugé sain ne change plus');
 
         $document->supersede($this->now);
         self::assertFalse($document->status()->counts());

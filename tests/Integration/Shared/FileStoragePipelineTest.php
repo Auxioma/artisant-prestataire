@@ -4,30 +4,32 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Shared;
 
-use App\Shared\Application\Integration\ExternalServiceUnavailable;
 use App\Shared\Application\Storage\FileReader;
 use App\Shared\Application\Storage\FileShredder;
 use App\Shared\Application\Storage\FileUploader;
 use App\Shared\Application\Storage\Port\ObjectStorage;
 use App\Shared\Application\Storage\Port\StorageZone;
+use App\Shared\Application\Storage\Port\StoredFileRepository;
 use App\Shared\Application\Storage\RejectedUpload;
-use App\Shared\Application\Storage\ScanQuarantinedFile;
+use App\Shared\Application\Storage\ReleaseQuarantinedFile;
 use App\Shared\Application\Storage\StoredFile;
 use App\Shared\Application\Storage\StoredFileNotFound;
+use App\Shared\Domain\Storage\FileAvailable;
 use App\Shared\Domain\Storage\FilePurpose;
 use App\Shared\Domain\Storage\FileQuarantined;
+use App\Shared\Domain\Storage\FileStatus;
+use App\Shared\Domain\Storage\FileType;
 use App\Shared\Infrastructure\Persistence\DbalValue;
-use App\Tests\Support\Fake\EicarAntivirusScanner;
 use App\Tests\Support\StorageSamples;
 use Doctrine\DBAL\Connection;
 use League\Flysystem\FilesystemOperator;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
-/** ADR-0008 de bout en bout : upload → quarantaine → antivirus → (chiffrement) → lecture journalisée → destruction. */
+/** ADR-0008 de bout en bout : upload → assainissement → (chiffrement) → disponible aussitôt → lecture journalisée → destruction. */
 final class FileStoragePipelineTest extends KernelTestCase
 {
     private FileUploader $uploader;
-    private ScanQuarantinedFile $scan;
+    private ReleaseQuarantinedFile $release;
     private FileReader $reader;
     private Connection $connection;
 
@@ -36,19 +38,17 @@ final class FileStoragePipelineTest extends KernelTestCase
         self::bootKernel();
         $c = self::getContainer();
         $uploader = $c->get(FileUploader::class);
-        $scan = $c->get(ScanQuarantinedFile::class);
+        $release = $c->get(ReleaseQuarantinedFile::class);
         $reader = $c->get(FileReader::class);
         $connection = $c->get(Connection::class);
-        \assert($uploader instanceof FileUploader && $scan instanceof ScanQuarantinedFile && $reader instanceof FileReader && $connection instanceof Connection);
-        [$this->uploader, $this->scan, $this->reader, $this->connection] = [$uploader, $scan, $reader, $connection];
-        EicarAntivirusScanner::$down = false;
+        \assert($uploader instanceof FileUploader && $release instanceof ReleaseQuarantinedFile && $reader instanceof FileReader && $connection instanceof Connection);
+        [$this->uploader, $this->release, $this->reader, $this->connection] = [$uploader, $release, $reader, $connection];
         $this->setMaxFileMb(10);
     }
 
     protected function tearDown(): void
     {
         StorageSamples::cleanup();
-        EicarAntivirusScanner::$down = false;
         parent::tearDown();
     }
 
@@ -73,11 +73,6 @@ final class FileStoragePipelineTest extends KernelTestCase
         return $this->storage($zone)->fileExists(substr($id, 0, 2).'/'.$id);
     }
 
-    private function scan(StoredFile $file): void
-    {
-        ($this->scan)(new FileQuarantined($file->id, $file->purpose->value, new \DateTimeImmutable()));
-    }
-
     private function fileStatus(string $id): string
     {
         return DbalValue::string($this->connection->fetchOne('SELECT status FROM shared.stored_file WHERE id = :id', ['id' => $id]));
@@ -89,24 +84,16 @@ final class FileStoragePipelineTest extends KernelTestCase
         return DbalValue::int($this->connection->fetchOne($sql, $params));
     }
 
-    public function testPhotoIsQuarantinedScannedThenServedBySignedUrl(): void
+    public function testPhotoIsAvailableAtOnceAndServedBySignedUrl(): void
     {
         $file = $this->uploader->upload(StorageSamples::file(StorageSamples::jpegWithExif(1, 'GPS-SECRET')), "../../etc/Photo \"cuisine\"\x07<1>.jpg", FilePurpose::RequestPhoto);
 
-        self::assertSame('quarantined', $this->fileStatus($file->id));
+        self::assertSame(FileStatus::Available, $file->status);
+        self::assertSame('available', $this->fileStatus($file->id), 'aucune attente : pas d’analyse antivirus');
         self::assertSame('Photo cuisine1.jpg', $file->originalName, 'chemin, balises et caractères de contrôle retirés');
-        self::assertTrue($this->exists(StorageZone::Quarantine, $file->id));
-        self::assertSame(1, $this->rows('SELECT count(*) FROM shared.outbox_message WHERE message_type = :t', ['t' => FileQuarantined::class]));
-        try {
-            $this->reader->signedUrl($file->id);
-            self::fail('Fichier en quarantaine servi');
-        } catch (StoredFileNotFound) {
-        }
-
-        $this->scan($file);
-
-        self::assertSame('available', $this->fileStatus($file->id));
         self::assertFalse($this->exists(StorageZone::Quarantine, $file->id));
+        self::assertSame(1, $this->rows('SELECT count(*) FROM shared.outbox_message WHERE message_type = :t', ['t' => FileAvailable::class]));
+        self::assertSame(0, $this->rows('SELECT count(*) FROM shared.outbox_message WHERE message_type = :t', ['t' => FileQuarantined::class]));
         self::assertStringNotContainsString('GPS-SECRET', (string) $this->storage(StorageZone::Documents)->read(substr($file->id, 0, 2).'/'.$file->id));
         $url = $this->reader->signedUrl($file->id);
         self::assertStringContainsString('ResponseContentDisposition=attachment', $url);
@@ -118,7 +105,6 @@ final class FileStoragePipelineTest extends KernelTestCase
     {
         $pdf = StorageSamples::pdf('BT (KBIS FICTIF NUMERO 123) Tj ET');
         $file = $this->uploader->upload(StorageSamples::file($pdf), 'kbis.pdf', FilePurpose::ArtisanDocument);
-        $this->scan($file);
 
         $stored = (string) $this->storage(StorageZone::Documents)->read(substr($file->id, 0, 2).'/'.$file->id);
         self::assertStringNotContainsString('KBIS FICTIF', $stored);
@@ -135,45 +121,32 @@ final class FileStoragePipelineTest extends KernelTestCase
         self::assertSame(1, $this->rows("SELECT count(*) FROM admin.audit_log WHERE action = 'file.read' AND subject_id = :id AND ip = '203.0.113.7'", ['id' => $file->id]));
     }
 
-    public function testInfectedFileIsDeletedAndReportedAsSecurityEvent(): void
+    public function testFileLeftInQuarantineIsReleasedOnce(): void
     {
-        $file = $this->uploader->upload(StorageSamples::file(StorageSamples::pdf('BT ('.EicarAntivirusScanner::eicar().') Tj ET')), null, FilePurpose::MessageAttachment);
+        // Fichier déposé avant la suppression de l'antivirus, jamais analysé.
+        $id = '0190f5e4-0000-7000-8000-0000000000ab';
+        $stream = fopen('php://memory', 'w+');
+        \assert(false !== $stream);
+        fwrite($stream, StorageSamples::pdf('BT (ANCIEN KBIS) Tj ET'));
+        rewind($stream);
+        $storage = self::getContainer()->get(ObjectStorage::class);
+        $files = self::getContainer()->get(StoredFileRepository::class);
+        \assert($storage instanceof ObjectStorage && $files instanceof StoredFileRepository);
+        $storage->write(StorageZone::Quarantine, $id, $stream);
+        $files->add(new StoredFile($id, FilePurpose::ArtisanDocument, FileStatus::Quarantined, FileType::Pdf, 10, str_repeat('0', 64), 'kbis.pdf', new \DateTimeImmutable()));
 
-        $this->scan($file);
+        self::assertTrue($this->release->release($id));
+        self::assertFalse($this->release->release($id), 'relancé : sans effet');
 
-        self::assertSame('rejected', $this->fileStatus($file->id));
-        self::assertFalse($this->exists(StorageZone::Quarantine, $file->id));
-        self::assertFalse($this->exists(StorageZone::Documents, $file->id));
-        self::assertSame(1, $this->rows("SELECT count(*) FROM admin.audit_log WHERE action = 'security.malware_detected' AND subject_id = :id", ['id' => $file->id]));
-        self::assertSame(1, $this->rows("SELECT count(*) FROM shared.outbox_message WHERE message_type LIKE '%FileRejected'"));
-    }
-
-    public function testScannerOutageKeepsTheFileQuarantinedForRetry(): void
-    {
-        $file = $this->uploader->upload(StorageSamples::file(StorageSamples::png()), null, FilePurpose::RequestPhoto);
-        EicarAntivirusScanner::$down = true;
-
-        try {
-            $this->scan($file);
-            self::fail('Panne de l’antivirus ignorée');
-        } catch (ExternalServiceUnavailable) {
-        }
-
-        self::assertSame('quarantined', $this->fileStatus($file->id));
-        self::assertTrue($this->exists(StorageZone::Quarantine, $file->id));
-
-        EicarAntivirusScanner::$down = false;
-        $this->scan($file);
-        $scans = EicarAntivirusScanner::$scans;
-        $this->scan($file); // message rejoué : sans effet
-        self::assertSame('available', $this->fileStatus($file->id));
-        self::assertSame($scans, EicarAntivirusScanner::$scans);
+        self::assertSame('available', $this->fileStatus($id));
+        self::assertFalse($this->exists(StorageZone::Quarantine, $id));
+        self::assertStringNotContainsString('ANCIEN KBIS', (string) $this->storage(StorageZone::Documents)->read(substr($id, 0, 2).'/'.$id), 'chiffré');
+        self::assertStringContainsString('ANCIEN KBIS', (string) stream_get_contents($this->reader->openForActor($id, 'admin', '0190f5e4-0000-7000-8000-000000000001', null)));
     }
 
     public function testShreddingDestroysKeyAndObject(): void
     {
         $file = $this->uploader->upload(StorageSamples::file(StorageSamples::jpeg()), 'piece-identite.jpg', FilePurpose::ArtisanDocument);
-        $this->scan($file);
         $shredder = self::getContainer()->get(FileShredder::class);
         \assert($shredder instanceof FileShredder);
 
@@ -201,7 +174,6 @@ final class FileStoragePipelineTest extends KernelTestCase
             }
         }
         self::assertSame($before, $this->rows('SELECT count(*) FROM shared.stored_file'));
-        self::assertSame([], $this->storage(StorageZone::Quarantine)->listContents('', true)->toArray());
     }
 
     public function testDatabaseRefusesAnUnencryptedAvailableArtisanDocument(): void

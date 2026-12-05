@@ -12,8 +12,6 @@ use App\Quote\Application\Editor\SaveQuoteDraft;
 use App\Quote\Application\Sending\SendQuote;
 use App\QuoteRequest\Application\Dispatch\DispatchQuoteRequest;
 use App\QuoteRequest\Application\Submission\SubmitQuoteRequest;
-use App\Shared\Application\Storage\ScanQuarantinedFile;
-use App\Shared\Domain\Storage\FileQuarantined;
 use App\Shared\Domain\Text\ContactDetector;
 use App\Shared\Infrastructure\Persistence\DbalValue;
 use App\Tests\Support\ArtisanDossier;
@@ -134,7 +132,7 @@ final class ClientMessagesPageTest extends WebTestCase
         self::assertSame(2, DbalValue::int($this->connection->fetchOne('SELECT count(*) FROM messaging.conversation')));
     }
 
-    public function testAttachmentQuarantinedThenDownloadable(): void
+    public function testAttachmentDownloadableAtOnce(): void
     {
         $thread = $this->client->request('GET', '/espace-client/messages/'.self::CONVERSATION);
         $form = $thread->filter('form.tm-msg-composer')->form();
@@ -142,18 +140,10 @@ final class ClientMessagesPageTest extends WebTestCase
         $this->client->submit($form, ['message' => '']);
         self::assertResponseRedirects('/espace-client/messages/'.self::CONVERSATION.'#dernier');
         $file = DbalValue::string($this->connection->fetchOne('SELECT file_id FROM messaging.attachment'));
-        self::assertSame('quarantined', $this->connection->fetchOne('SELECT status FROM shared.stored_file WHERE id = :f', ['f' => $file]));
+        self::assertSame('available', $this->connection->fetchOne('SELECT status FROM shared.stored_file WHERE id = :f', ['f' => $file]), 'aucune analyse à attendre');
 
         $thread = $this->client->followRedirect();
-        self::assertStringContainsString('Analyse antivirus en cours', $thread->filter('.tm-msg.is-mine .tm-msg-file')->text());
         self::assertStringContainsString('Vous : Pièce jointe', $thread->filter('.tm-msg-row__last')->text());
-        $this->client->request('GET', '/espace-client/messages/'.self::CONVERSATION.'/pieces-jointes/'.$file);
-        self::assertResponseStatusCodeSame(404, 'pas avant l’analyse');
-
-        $scan = self::getContainer()->get(ScanQuarantinedFile::class);
-        \assert($scan instanceof ScanQuarantinedFile);
-        $scan(new FileQuarantined($file, 'message_attachment', new \DateTimeImmutable()));
-        $thread = $this->client->request('GET', '/espace-client/messages/'.self::CONVERSATION);
         $link = $thread->filter('.tm-msg.is-mine a.tm-msg-file');
         self::assertStringContainsString('Ko', $link->text());
         $this->client->request('GET', (string) $link->attr('href'));

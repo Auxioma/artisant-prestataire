@@ -157,7 +157,7 @@ final class ClientProfileController extends AbstractController
         }
         $state = self::avatarState($files, $this->profile($this->userId())->avatarFileId);
 
-        return $this->avatarResult($json, true, $remove ? 'Votre photo est retirée.' : ('ready' === $state ? 'Votre photo est à jour.' : 'Photo reçue : vérification antivirus en cours, elle s’affiche dans un instant.'), $state);
+        return $this->avatarResult($json, true, $remove ? 'Votre photo est retirée.' : ('ready' === $state ? 'Votre photo est à jour.' : 'Photo reçue : elle s’affiche dans un instant.'), $state);
     }
 
     /** Suivi de l'analyse antivirus de la photo (interrogé par la page après l'envoi). */

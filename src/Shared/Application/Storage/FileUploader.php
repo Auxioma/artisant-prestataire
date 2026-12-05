@@ -13,15 +13,15 @@ use App\Shared\Application\Storage\Port\StorageZone;
 use App\Shared\Application\Storage\Port\StoredFileRepository;
 use App\Shared\Application\Transaction\TransactionManager;
 use App\Shared\Domain\Identifier\IdGenerator;
+use App\Shared\Domain\Storage\FileAvailable;
 use App\Shared\Domain\Storage\FilePurpose;
-use App\Shared\Domain\Storage\FileQuarantined;
 use App\Shared\Domain\Storage\FileStatus;
 use App\Shared\Domain\Time\Clock;
 
 /**
- * Entrée unique du pipeline d'upload (ADR-0008, RG-061) : taille → type réel et assainissement → quarantaine →
- * analyse antivirus asynchrone. Appelé par les cas d'usage des modules propriétaires (justificatif, photo…), qui
- * conservent l'identifiant renvoyé et attendent `FileAvailable` avant toute exposition.
+ * Entrée unique du pipeline d'upload (ADR-0008, RG-061) : taille → type réel et assainissement (ré-encodage des
+ * images, refus des PDF actifs) → zone `documents`, chiffré si l'usage l'exige. Aucune analyse antivirus ni attente :
+ * le fichier renvoyé est immédiatement disponible (`FileAvailable` publié pour les traitements dérivés).
  */
 final readonly class FileUploader
 {
@@ -31,6 +31,7 @@ final readonly class FileUploader
     public function __construct(
         private FileSanitizer $sanitizer,
         private ObjectStorage $storage,
+        private DocumentZoneWriter $writer,
         private StoredFileRepository $files,
         private EventBus $events,
         private TransactionManager $transactions,
@@ -62,17 +63,17 @@ final readonly class FileUploader
             if (false === $finalSize || false === $sha256) {
                 throw new RejectedUpload(RejectedUpload::UNREADABLE);
             }
-            $file = new StoredFile($this->ids->next(), $purpose, FileStatus::Quarantined, $sanitized->type, $finalSize, $sha256, self::cleanName($clientName), $this->clock->now());
-
+            $id = $this->ids->next();
             $stream = fopen($sanitized->path, 'r');
             if (false === $stream) {
                 throw new RejectedUpload(RejectedUpload::UNREADABLE);
             }
             try {
-                $this->storage->write(StorageZone::Quarantine, $file->id, $stream);
+                $key = $this->writer->write($id, $purpose, $stream);
             } finally {
                 fclose($stream);
             }
+            $file = new StoredFile($id, $purpose, FileStatus::Quarantined, $sanitized->type, $finalSize, $sha256, self::cleanName($clientName), $this->clock->now());
         } finally {
             if ($sanitized->path !== $path && is_file($sanitized->path)) {
                 unlink($sanitized->path);
@@ -80,16 +81,17 @@ final readonly class FileUploader
         }
 
         try {
-            $this->transactions->run(function () use ($file): void {
+            $this->transactions->run(function () use ($file, $key): void {
                 $this->files->add($file);
-                $this->events->publish(new FileQuarantined($file->id, $file->purpose->value, $file->createdAt));
+                $this->files->markAvailable($file->id, $key, $file->createdAt);
+                $this->events->publish(new FileAvailable($file->id, $file->purpose->value, $file->createdAt));
             });
         } catch (\Throwable $e) {
-            $this->storage->delete(StorageZone::Quarantine, $file->id); // pas d'objet orphelin
+            $this->storage->delete(StorageZone::Documents, $file->id); // pas d'objet orphelin
             throw $e;
         }
 
-        return $file;
+        return new StoredFile($file->id, $purpose, FileStatus::Available, $file->type, $file->size, $file->sha256, $file->originalName, $file->createdAt, $key);
     }
 
     /** Nom d'origine à titre informatif : sans chemin, sans caractères de contrôle, longueur bornée. */

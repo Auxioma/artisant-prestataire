@@ -115,7 +115,6 @@ services:
     # Stockage de fichiers (ADR-0008)
     App\Shared\Application\Storage\Port\ObjectStorage: '@App\Shared\Infrastructure\Storage\FlysystemObjectStorage'
     App\Shared\Application\Storage\Port\FileSanitizer: '@App\Shared\Infrastructure\Storage\NativeFileSanitizer'
-    App\Shared\Application\Storage\Port\AntivirusScanner: '@App\Shared\Infrastructure\Storage\ClamAvScanner'
     App\Shared\Application\Storage\Port\ImageThumbnailer: '@App\Shared\Infrastructure\Storage\GdImageThumbnailer'
     App\Shared\Application\Storage\Port\EnvelopeEncryption: '@App\Shared\Infrastructure\Storage\SodiumEnvelopeEncryption'
     App\Shared\Application\Security\SecretBox: '@App\Shared\Infrastructure\Storage\SodiumEnvelopeEncryption'
@@ -156,7 +155,6 @@ services:
     App\Catalog\Application\Geo\Port\AddressGeocoder: '@App\Catalog\Infrastructure\Geo\BanAddressGeocoder'
     App\Shared\Application\Integration\CompanyRegistry: '@App\Shared\Infrastructure\Integration\Sirene\InseeSireneCompanyRegistry'
     App\Billing\Application\Port\VatNumberChecker: '@App\Billing\Infrastructure\Vies\ViesVatNumberChecker'
-    App\Shared\Application\Security\HumanVerification: '@App\Identity\Infrastructure\Turnstile\TurnstileHumanVerification'
 
     # Ports du module Notification (CDC §6, annexe F)
     App\Notification\Application\Notifier: '@App\Notification\Application\NotificationDispatcher'
@@ -358,8 +356,6 @@ when@test:
         test.storage.documents:
             alias: documents.storage
             public: true
-        App\Shared\Application\Security\HumanVerification:
-            class: App\Tests\Support\Fake\AcceptingHumanVerification
         # Limites de débit : stockage en mémoire non réinitialisé entre requêtes (comme Redis en production) mais propre
         # à chaque noyau de test (isolation entre tests, cf. bf78dc0).
         cache.rate_limiter:
@@ -370,9 +366,6 @@ when@test:
             class: App\Tests\Support\Fake\FakeVatNumberChecker
         App\Catalog\Application\Geo\Port\AddressGeocoder:
             class: App\Tests\Support\Fake\FakeAddressGeocoder
-        # Antivirus de test (reconnaît la chaîne EICAR) ; ClamAvScanner réel couvert par ClamAvScannerTest.
-        App\Shared\Application\Storage\Port\AntivirusScanner:
-            class: App\Tests\Support\Fake\EicarAntivirusScanner
         # Clients sortants inspectés par ExternalHttpClientsTest (anti-SSRF).
         test.geo_api.client:
             alias: geo_api.client
@@ -385,9 +378,6 @@ when@test:
             public: true
         test.vies.client:
             alias: vies.client
-            public: true
-        test.turnstile.client:
-            alias: turnstile.client
             public: true
         test.hibp.client:
             alias: hibp.client

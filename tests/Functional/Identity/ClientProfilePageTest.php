@@ -7,8 +7,6 @@ namespace App\Tests\Functional\Identity;
 use App\Identity\Application\Command\RegisterUser;
 use App\Notification\Application\Notification;
 use App\Notification\Application\Notifier;
-use App\Shared\Application\Storage\ScanQuarantinedFile;
-use App\Shared\Domain\Storage\FileQuarantined;
 use App\Shared\Infrastructure\Persistence\DbalValue;
 use App\Tests\Support\ArtisanDossier;
 use App\Tests\Support\StorageSamples;
@@ -133,7 +131,7 @@ final class ClientProfilePageTest extends WebTestCase
         self::assertResponseStatusCodeSame(403);
     }
 
-    public function testAvatarShownOnceScannedThenRemoved(): void
+    public function testAvatarShownAtOnceThenRemoved(): void
     {
         $page = $this->client->request('GET', '/espace-client/profil');
         $form = $page->filter('.tm-account__photo form')->form();
@@ -142,15 +140,6 @@ final class ClientProfilePageTest extends WebTestCase
         $field->upload(StorageSamples::file(StorageSamples::png()));
         $this->client->submit($form);
         $page = $this->client->followRedirect();
-        self::assertCount(1, $page->filter('.tm-account__initials'), 'photo en analyse : initiales');
-        self::assertCount(0, $page->filter('.tm-account__photo img:not([hidden])'));
-        self::assertSame('pending', $page->filter('[data-controller="avatar"]')->attr('data-avatar-state-value'), 'la page suit l’analyse');
-        $file = DbalValue::string($this->connection->fetchOne('SELECT avatar_file_id FROM identity.client_profile WHERE user_id = :c', ['c' => self::CLIENT]));
-        $scan = self::getContainer()->get(ScanQuarantinedFile::class);
-        \assert($scan instanceof ScanQuarantinedFile);
-        $scan(new FileQuarantined($file, 'client_avatar', new \DateTimeImmutable()));
-
-        $page = $this->client->request('GET', '/espace-client/profil');
         self::assertCount(1, $page->filter('.tm-account__photo img:not([hidden])'));
         $this->client->request('GET', '/espace-client/profil/photo');
         self::assertResponseIsSuccessful();
@@ -160,7 +149,7 @@ final class ClientProfilePageTest extends WebTestCase
         self::assertResponseStatusCodeSame(404);
     }
 
-    public function testAvatarSentFromThePageAnswersJsonAndReportsTheScan(): void
+    public function testAvatarSentFromThePageAnswersJsonAndIsReadyAtOnce(): void
     {
         $page = $this->client->request('GET', '/espace-client/profil');
         $token = (string) $page->filter('.tm-account__photo form input[name="_token"]')->attr('value');
@@ -168,16 +157,8 @@ final class ClientProfilePageTest extends WebTestCase
         self::assertResponseIsSuccessful();
         $result = json_decode((string) $this->client->getResponse()->getContent(), true);
         self::assertIsArray($result);
-        self::assertSame([true, 'pending'], [$result['ok'], $result['state']]);
-        self::assertIsString($result['message']);
-        self::assertStringContainsString('vérification antivirus', $result['message']);
+        self::assertSame([true, 'ready', 'Votre photo est à jour.'], [$result['ok'], $result['state'], $result['message']]);
 
-        $this->client->request('GET', '/espace-client/profil/photo/etat');
-        self::assertSame(['state' => 'pending'], json_decode((string) $this->client->getResponse()->getContent(), true));
-        $file = DbalValue::string($this->connection->fetchOne('SELECT avatar_file_id FROM identity.client_profile WHERE user_id = :c', ['c' => self::CLIENT]));
-        $scan = self::getContainer()->get(ScanQuarantinedFile::class);
-        \assert($scan instanceof ScanQuarantinedFile);
-        $scan(new FileQuarantined($file, 'client_avatar', new \DateTimeImmutable()));
         $this->client->request('GET', '/espace-client/profil/photo/etat');
         self::assertSame(['state' => 'ready'], json_decode((string) $this->client->getResponse()->getContent(), true));
 

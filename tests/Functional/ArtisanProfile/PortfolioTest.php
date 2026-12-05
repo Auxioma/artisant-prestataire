@@ -7,8 +7,6 @@ namespace App\Tests\Functional\ArtisanProfile;
 use App\ArtisanProfile\Application\Verification\ApproveArtisan;
 use App\ArtisanProfile\Domain\Profile\Event\ArtisanVerified;
 use App\Search\Application\EventHandler\ProjectArtisanForSearch;
-use App\Shared\Application\Storage\ScanQuarantinedFile;
-use App\Shared\Domain\Storage\FileQuarantined;
 use App\Shared\Infrastructure\Persistence\DbalValue;
 use App\Tests\Support\ArtisanDossier;
 use App\Tests\Support\StorageSamples;
@@ -74,10 +72,6 @@ final class PortfolioTest extends WebTestCase
             self::assertResponseRedirects();
         }
         $crawler = $this->client->request('GET', '/pro/atelier-fictif-caen-'.$this->profileId);
-        self::assertCount(0, $crawler->filter('#realisations'), 'photos en quarantaine : rien de public');
-
-        $this->scanPhotos();
-        $crawler = $this->client->request('GET', '/pro/atelier-fictif-caen-'.$this->profileId);
         self::assertSelectorTextContains('#realisations h3', 'Salle de bains (chantier fictif)');
         self::assertSame('2 photos', $crawler->filter('#realisations .tm-profile__project-count')->text(), 'maquette V2 : une vignette par réalisation');
         $src = (string) $crawler->filter('#realisations img')->first()->attr('src');
@@ -109,15 +103,6 @@ final class PortfolioTest extends WebTestCase
         self::assertResponseRedirects();
         self::assertSame(0, DbalValue::int($this->connection->fetchOne('SELECT count(*) FROM artisan.portfolio_project')));
         self::assertSame('shredded', DbalValue::string($this->connection->fetchOne('SELECT status FROM shared.stored_file WHERE id = :id', ['id' => $fileId])), 'fichier détruit');
-    }
-
-    private function scanPhotos(): void
-    {
-        $scan = self::getContainer()->get(ScanQuarantinedFile::class);
-        \assert($scan instanceof ScanQuarantinedFile);
-        foreach ($this->connection->fetchFirstColumn('SELECT file_id FROM artisan.portfolio_photo') as $fileId) {
-            $scan(new FileQuarantined(DbalValue::string($fileId), 'portfolio_photo', new \DateTimeImmutable()));
-        }
     }
 
     private function token(Crawler $crawler, string $action): string

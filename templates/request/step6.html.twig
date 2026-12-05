@@ -1,14 +1,10 @@
-{#- P11.7 — Étape 6 « Récapitulatif » (Figma 5:219) : lignes compactes (chacune ramène à son étape : récapitulatif modifiable, CDC), confirmation d'exactitude, « jusqu'à {max_devis} devis », diffusion élargie d'une demande directe, captcha invisible. -#}
+{#- P11.7 — Étape 6 « Récapitulatif » (Figma 5:219) : lignes compactes (chacune ramène à son étape : récapitulatif modifiable, CDC), confirmation d'exactitude, « jusqu'à {max_devis} devis », diffusion élargie d'une demande directe. -#}
 {% extends 'request/_layout.html.twig' %}
 
 {% block title %}Récapitulatif — Demande de devis — TrouveMoi{% endblock %}
 {% block step_title %}Vérifiez votre demande avant l’envoi{% endblock %}
 {% block step_subtitle %}Relisez les informations et confirmez la diffusion auprès des professionnels.{% endblock %}
 
-{% block javascripts %}
-    {{ parent() }}
-    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer nonce="{{ csp_nonce('script') }}"></script>
-{% endblock %}
 
 {% block step_content %}
     {% set count = draft.attachments|length %}
@@ -46,8 +42,7 @@
             <input type="hidden" name="broadcast" value="0">
             <twig:Checkbox id="broadcast" name="broadcast" value="1" label="Recevoir aussi d’autres devis (demande directe diffusée aux autres artisans éligibles)" :checked="draft.broadcastToOthers" />
         {% endif %}
-        <div class="cf-turnstile" data-controller="captcha" data-sitekey="{{ turnstile_site_key }}" data-action="request" data-size="flexible" data-language="fr" data-appearance="interaction-only"></div>
-        <p class="tm-caption">Protection anti-robot invisible activée · en envoyant, vous acceptez les <a href="{{ path('identity_legal_document', {slug: 'cgu'}) }}">CGU</a>.</p>
+        <p class="tm-caption">En envoyant, vous acceptez les <a href="{{ path('identity_legal_document', {slug: 'cgu'}) }}">CGU</a>.</p>
         <div class="tm-request__actions">
             <button type="submit" class="tm-button tm-button--soft" name="action" value="back" formnovalidate><span class="tm-button__label">← Étape précédente</span></button>
             <twig:Button type="submit" name="action" value="send">Envoyer ma demande</twig:Button>

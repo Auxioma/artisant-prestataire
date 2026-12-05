@@ -9,13 +9,12 @@ use App\Identity\Domain\User\UserId;
 use App\Identity\Domain\User\UserRepository;
 use App\Shared\Application\Bus\CommandBus;
 use App\Shared\Infrastructure\Persistence\DbalValue;
-use App\Tests\Support\Fake\AcceptingHumanVerification;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
-/** A04 / RG-045 / E-05 : connexion, message unique, captcha puis blocage, redirection sûre, appareils, déconnexion. */
+/** A04 / RG-045 / E-05 : connexion, message unique, blocage sans captcha, redirection sûre, appareils, déconnexion. */
 final class LoginTest extends WebTestCase
 {
     private const string ID = '0190f5e4-0000-7000-8000-000000000901';
@@ -27,7 +26,6 @@ final class LoginTest extends WebTestCase
 
     protected function setUp(): void
     {
-        AcceptingHumanVerification::$down = false;
         $this->client = self::createClient();
         $this->client->disableReboot();
         $this->client->setServerParameter('HTTP_ORIGIN', 'http://localhost'); // CSRF sans état : en-tête Origin des navigateurs
@@ -71,7 +69,6 @@ final class LoginTest extends WebTestCase
         self::assertCount(1, $crawler->filter('input[name="_username"][autocomplete="username"]'));
         self::assertCount(1, $crawler->filter('input[name="_password"][autocomplete="current-password"]'));
         self::assertCount(1, $crawler->filter('input[name="_remember_me"]'));
-        self::assertSelectorNotExists('.cf-turnstile', 'captcha seulement après des échecs');
         self::assertSame('/inscription', $crawler->filter('.tm-signup__login a')->attr('href'));
     }
 
@@ -118,35 +115,28 @@ final class LoginTest extends WebTestCase
         self::assertSame(2, $this->rows("SELECT count(*) FROM admin.audit_log WHERE action = 'security.login_failed' AND ip IS NOT NULL"));
     }
 
-    public function testCaptchaAfterFiveFailuresThenBlockAfterTen(): void
+    public function testFailuresNeverAskForACaptcha(): void
     {
         for ($i = 0; $i < 5; ++$i) {
             $this->login(password: 'mauvais '.$i);
         }
         $crawler = $this->client->request('GET', '/connexion');
-        self::assertCount(1, $crawler->filter('.cf-turnstile'), 'RG-045 : captcha après 5 échecs');
+        self::assertCount(0, $crawler->filter('.cf-turnstile, [data-controller="captcha"]'), 'aucun captcha, même après des échecs');
 
         $this->login();
-        self::assertResponseRedirects('/connexion');
-        self::assertStringContainsString('confirmer que vous n’êtes pas un robot', $this->loginPageText());
-
-        for ($i = 5; $i < 9; ++$i) {
-            $this->login(password: 'mauvais '.$i, extra: ['cf-turnstile-response' => AcceptingHumanVerification::HUMAN]);
-        }
-        $this->login(extra: ['cf-turnstile-response' => AcceptingHumanVerification::HUMAN]);
-        self::assertStringContainsString('Trop de tentatives. Réessayez dans 15 minutes', $this->loginPageText());
-        self::assertSame(0, $this->rows('SELECT count(*) FROM identity.session_device'));
-    }
-
-    public function testCaptchaAcceptedLetsTheRightPasswordIn(): void
-    {
-        for ($i = 0; $i < 5; ++$i) {
-            $this->login(password: 'mauvais '.$i);
-        }
-
-        $this->login(extra: ['cf-turnstile-response' => AcceptingHumanVerification::HUMAN]);
 
         self::assertResponseRedirects('/espace-client', 303);
+    }
+
+    public function testBlockAfterTenFailures(): void
+    {
+        for ($i = 0; $i < 10; ++$i) {
+            $this->login(password: 'mauvais '.$i);
+        }
+        $this->login();
+
+        self::assertStringContainsString('Trop de tentatives. Réessayez dans 15 minutes', $this->loginPageText());
+        self::assertSame(0, $this->rows('SELECT count(*) FROM identity.session_device'));
     }
 
     public function testRedirectIsLimitedToInternalPages(): void
