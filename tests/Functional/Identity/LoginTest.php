@@ -14,7 +14,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
-/** A04 / RG-045 / E-05 : connexion, message unique, blocage sans captcha, redirection sûre, appareils, déconnexion. */
+/** A04 / RG-045 / E-05 : connexion, message unique, sans captcha ni blocage, redirection sûre, appareils, déconnexion. */
 final class LoginTest extends WebTestCase
 {
     private const string ID = '0190f5e4-0000-7000-8000-000000000901';
@@ -128,15 +128,14 @@ final class LoginTest extends WebTestCase
         self::assertResponseRedirects('/espace-client', 303);
     }
 
-    public function testBlockAfterTenFailures(): void
+    public function testNeverBlockedAfterManyFailures(): void
     {
-        for ($i = 0; $i < 10; ++$i) {
+        for ($i = 0; $i < 12; ++$i) {
             $this->login(password: 'mauvais '.$i);
         }
         $this->login();
 
-        self::assertStringContainsString('Trop de tentatives. Réessayez dans 15 minutes', $this->loginPageText());
-        self::assertSame(0, $this->rows('SELECT count(*) FROM identity.session_device'));
+        self::assertResponseRedirects('/espace-client', 303);
     }
 
     public function testRedirectIsLimitedToInternalPages(): void

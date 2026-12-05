@@ -10,12 +10,10 @@ use App\Shared\Application\Security\IpAnonymizer;
 use App\Shared\Application\Settings\SettingKey;
 use App\Shared\Application\Settings\SettingsProvider;
 use App\Shared\Domain\Exception\InvalidValue;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Uid\Uuid;
 
@@ -33,17 +31,12 @@ final readonly class CookieConsentController
         private CommandBus $commands,
         private SettingsProvider $settings,
         private IpAnonymizer $ipAnonymizer,
-        #[Autowire(service: 'limiter.cookie_consent')]
-        private RateLimiterFactoryInterface $limiter,
     ) {
     }
 
     #[Route('/consentement-cookies', name: 'identity_cookie_consent', methods: ['POST'])]
     public function __invoke(Request $request): Response
     {
-        if (!$this->limiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
-            return new JsonResponse(['error' => 'Trop de requêtes'], Response::HTTP_TOO_MANY_REQUESTS);
-        }
         if (!$this->isSameOrigin($request)) {
             return new JsonResponse(['error' => 'Origine refusée'], Response::HTTP_FORBIDDEN);
         }

@@ -16,12 +16,10 @@ use App\Shared\Application\Settings\SettingKey;
 use App\Shared\Application\Settings\SettingsProvider;
 use App\Shared\Domain\Identifier\IdGenerator;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\FlashBagAwareSessionInterface;
-use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
@@ -41,8 +39,6 @@ final class ContactController extends AbstractController
         private readonly CurrentUser $currentUser,
         private readonly IpAnonymizer $ipAnonymizer,
         private readonly IdGenerator $ids,
-        #[Autowire(service: 'limiter.contact')]
-        private readonly RateLimiterFactoryInterface $limiter,
     ) {
     }
 
@@ -98,7 +94,7 @@ final class ContactController extends AbstractController
                     $errors[$e->field] = $e->getMessage();
                 }
             }
-            $status = isset($errors['_limit']) ? Response::HTTP_TOO_MANY_REQUESTS : Response::HTTP_UNPROCESSABLE_ENTITY;
+            $status = Response::HTTP_UNPROCESSABLE_ENTITY;
         }
 
         $sent = $request->query->has('envoye') ? $this->sentReason($request) : null;
@@ -114,14 +110,11 @@ final class ContactController extends AbstractController
         ], new Response(status: $status));
     }
 
-    /** @return array<string, string> erreurs de contrôle (jeton, limite d'envoi) */
+    /** @return array<string, string> erreurs de contrôle (jeton) */
     private function guard(Request $request): array
     {
         if (!$this->isCsrfTokenValid('submit', $request->request->getString('_token'))) {
             return ['_form' => 'La page a expiré : merci de renvoyer le formulaire.'];
-        }
-        if (!$this->limiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
-            return ['_limit' => 'Vous avez déjà envoyé plusieurs messages : merci de réessayer dans une heure.'];
         }
 
         return [];

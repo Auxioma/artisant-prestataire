@@ -19,7 +19,6 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
-use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Security\Core\User\UserProviderInterface;
@@ -36,8 +35,6 @@ final class EmailVerificationController extends AbstractController
     public function __construct(
         private readonly CommandBus $commands,
         private readonly QueryBus $queries,
-        #[Autowire(service: 'limiter.email_verification_resend')]
-        private readonly RateLimiterFactoryInterface $resendLimiter,
         private readonly Security $security,
         #[Autowire(service: 'security.user.provider.concrete.app_users')]
         private readonly UserProviderInterface $users,
@@ -89,15 +86,13 @@ final class EmailVerificationController extends AbstractController
         if (!$this->isCsrfTokenValid(self::CSRF_ID, $request->request->getString('_token'))) {
             throw new AccessDeniedHttpException('Jeton CSRF invalide.');
         }
-        if ($this->resendLimiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
-            // Utilisateur connecté : son identifiant de connexion (e-mail) ; sinon adresse saisie à l'inscription ou ancien lien.
-            $email = $this->getUser()?->getUserIdentifier() ?? $request->getSession()->get(RegistrationController::SESSION_EMAIL);
-            $token = $request->request->getString('token');
-            $this->commands->dispatch(new ResendEmailVerification(
-                email: \is_string($email) ? $email : null,
-                previousToken: '' === $token ? null : $token,
-            ));
-        }
+        // Utilisateur connecté : son identifiant de connexion (e-mail) ; sinon adresse saisie à l'inscription ou ancien lien.
+        $email = $this->getUser()?->getUserIdentifier() ?? $request->getSession()->get(RegistrationController::SESSION_EMAIL);
+        $token = $request->request->getString('token');
+        $this->commands->dispatch(new ResendEmailVerification(
+            email: \is_string($email) ? $email : null,
+            previousToken: '' === $token ? null : $token,
+        ));
         $this->addFlash('success', ['title' => 'E-mail envoyé', 'message' => 'Si votre adresse doit encore être confirmée, un nouveau lien vient de vous être envoyé. Pensez à vérifier vos courriers indésirables.']);
 
         // Redirection (303) : Turbo n'affiche rien d'une réponse de formulaire qui n'est pas une redirection. Le bandeau

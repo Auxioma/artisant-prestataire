@@ -8,7 +8,6 @@ use App\Catalog\Application\Geo\GeoReferentialImporter;
 use App\Catalog\Application\Geo\Port\GeoReferentialSourceFactory;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
-use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 /** GET /api/suggestions (P01.2) : validation, réponse JSON en texte brut, limitation de débit anti-scraping. */
 final class AutocompleteEndpointTest extends WebTestCase
@@ -62,20 +61,12 @@ final class AutocompleteEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(405);
     }
 
-    public function testIsRateLimitedPerClient(): void
+    public function testIsNeverThrottled(): void
     {
         $client = self::createClient();
-        // Le pool du limiteur est en mémoire en test et vidé entre deux requêtes : on épuise le quota de ce client
-        // directement, avant la requête (même noyau), puis on vérifie le refus et l'isolation par adresse IP.
-        $limiter = self::getContainer()->get('limiter.autocomplete');
-        \assert($limiter instanceof RateLimiterFactoryInterface);
-        self::assertTrue($limiter->create('127.0.0.1')->consume(30)->isAccepted());
-
-        $client->request('GET', '/api/suggestions?q=plomb');
-
-        self::assertResponseStatusCodeSame(429);
-        self::assertTrue($client->getResponse()->headers->has('Retry-After'));
-        self::assertFalse($limiter->create('127.0.0.1')->consume()->isAccepted());
-        self::assertTrue($limiter->create('203.0.113.7')->consume()->isAccepted());
+        for ($i = 0; $i < 40; ++$i) {
+            $client->request('GET', '/api/suggestions?q=plomb');
+            self::assertResponseIsSuccessful();
+        }
     }
 }

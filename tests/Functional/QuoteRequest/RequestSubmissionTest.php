@@ -16,7 +16,6 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
-use Symfony\Component\RateLimiter\RateLimiterFactory;
 
 /** P11 étapes 4 à 6 (T-402b) : lieu (BAN, adresse scellée), coordonnées (RG-040, téléphone A02), envoi, confirmation, E-10, brouillon rattaché. */
 final class RequestSubmissionTest extends WebTestCase
@@ -99,9 +98,6 @@ final class RequestSubmissionTest extends WebTestCase
         $location = (string) $this->client->getResponse()->headers->get('Location');
         self::assertSame(1, preg_match('~^/demande-de-devis/envoyee/([0-9a-f-]{36})$~', $location, $m));
         $requestId = $m[1];
-        $limiter = self::getContainer()->get('limiter.request_submit');
-        \assert($limiter instanceof RateLimiterFactory);
-        self::assertSame(4, $limiter->create('u:'.self::CLIENT)->consume(0)->getRemainingTokens(), 'limite par compte');
 
         $row = $this->connection->fetchAssociative('SELECT status, client_id, contact_preference, occupant_status, preferred_slots::text AS slots, questionnaire_version, city_insee, postal_code FROM request.quote_request WHERE id = :id', ['id' => $requestId]);
         self::assertSame(['status' => 'open', 'client_id' => self::CLIENT, 'contact_preference' => 'phone_after_acceptance', 'occupant_status' => 'owner', 'slots' => '["morning", "evening"]', 'questionnaire_version' => null, 'city_insee' => '76351', 'postal_code' => '76600'], $row);

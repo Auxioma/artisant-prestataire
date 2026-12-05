@@ -9,11 +9,9 @@ use App\Search\Application\Port\PlaceDocument;
 use App\Search\Application\Query\Autocomplete;
 use App\Search\Application\Query\Suggestions;
 use App\Shared\Application\Bus\QueryBus;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
@@ -26,22 +24,12 @@ final readonly class AutocompleteController
 
     public function __construct(
         private QueryBus $queries,
-        #[Autowire(service: 'limiter.autocomplete')]
-        private RateLimiterFactoryInterface $limiter,
     ) {
     }
 
     #[Route('/api/suggestions', name: 'search_autocomplete', methods: ['GET'])]
     public function __invoke(Request $request): Response
     {
-        $limit = $this->limiter->create($request->getClientIp() ?? 'unknown')->consume();
-        if (!$limit->isAccepted()) {
-            $response = new JsonResponse(['error' => 'Trop de requêtes, réessayez dans un instant.'], Response::HTTP_TOO_MANY_REQUESTS);
-            $response->headers->set('Retry-After', (string) max(1, $limit->getRetryAfter()->getTimestamp() - time()));
-
-            return $response;
-        }
-
         $scope = $request->query->getString('type', Autocomplete::SCOPE_JOBS);
         $term = $request->query->getString('q');
         if (!\in_array($scope, [Autocomplete::SCOPE_JOBS, Autocomplete::SCOPE_PLACES], true) || mb_strlen($term) > Autocomplete::MAX_LENGTH) {

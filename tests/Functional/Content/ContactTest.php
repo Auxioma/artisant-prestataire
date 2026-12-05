@@ -12,7 +12,7 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\Mime\Email;
 
-/** P16 : contrôles, pièce jointe chiffrée, accusé E-90 et alerte au support I-03, limite de 3 envois par heure ; P12. */
+/** P16 : contrôles, pièce jointe chiffrée, accusé E-90 et alerte au support I-03, sans limite d'envois ; P12. */
 final class ContactTest extends WebTestCase
 {
     private const string MESSAGE = 'Bonjour, je souhaite modifier l’adresse d’intervention de ma demande (message fictif de test).';
@@ -62,7 +62,7 @@ final class ContactTest extends WebTestCase
         self::assertMatchesRegularExpression('/^CT-[0-9A-F]{8}$/', DbalValue::string($connection->fetchOne('SELECT reference FROM content.contact_message')));
     }
 
-    public function testValidationAndRateLimit(): void
+    public function testValidationNeverThrottled(): void
     {
         $crawler = $this->client->request('POST', '/contact', $this->form(['message' => 'Trop court']));
         self::assertResponseStatusCodeSame(422);
@@ -75,8 +75,7 @@ final class ContactTest extends WebTestCase
         self::assertSelectorTextContains('#reason_error', 'Choisissez un motif.');
 
         $this->client->request('POST', '/contact', $this->form());
-        self::assertResponseStatusCodeSame(429, 'quatrième envoi dans l’heure (3 par IP)');
-        self::assertSelectorTextContains('.tm-contact__form', 'réessayer dans une heure');
+        self::assertResponseRedirects('/contact?envoye=1', 303, 'quatrième envoi accepté : aucune limite');
     }
 
     public function testHowItWorksExplainsTheRanking(): void

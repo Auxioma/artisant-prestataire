@@ -27,7 +27,6 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\FlashBagAwareSessionInterface;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
-use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\User\UserProviderInterface;
 
@@ -49,10 +48,6 @@ final class PasswordResetController extends AbstractController
         private readonly Security $security,
         #[Autowire(service: 'App\Identity\Infrastructure\Security\UserProvider')]
         private readonly UserProviderInterface $users,
-        #[Autowire(service: 'limiter.password_reset_account')]
-        private readonly RateLimiterFactoryInterface $accountLimiter,
-        #[Autowire(service: 'limiter.password_reset_ip')]
-        private readonly RateLimiterFactoryInterface $ipLimiter,
     ) {
     }
 
@@ -85,12 +80,7 @@ final class PasswordResetController extends AbstractController
             }
             if (null !== $canonical) {
                 $ip = $request->getClientIp();
-                // Au-delà des limites, rien n'est envoyé mais la réponse ne change pas (aucune information divulguée).
-                $allowed = $this->ipLimiter->create($ip ?? 'unknown')->consume()->isAccepted()
-                    && $this->accountLimiter->create(hash('sha256', $canonical))->consume()->isAccepted();
-                if ($allowed) {
-                    $this->commands->dispatch(new RequestPasswordReset($email, $ip, $this->ipAnonymizer->hash($ip)));
-                }
+                $this->commands->dispatch(new RequestPasswordReset($email, $ip, $this->ipAnonymizer->hash($ip)));
 
                 // Post/Redirect/Get : Turbo ignore une réponse 200 à un POST (rien ne s'affichait après l'envoi).
                 $this->addFlash(self::FLASH_SENT, $email);

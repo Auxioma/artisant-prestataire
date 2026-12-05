@@ -356,10 +356,6 @@ when@test:
         test.storage.documents:
             alias: documents.storage
             public: true
-        # Limites de débit : stockage en mémoire non réinitialisé entre requêtes (comme Redis en production) mais propre
-        # à chaque noyau de test (isolation entre tests, cf. bf78dc0).
-        cache.rate_limiter:
-            class: Symfony\Component\Cache\Adapter\ArrayAdapter
         App\Shared\Application\Integration\CompanyRegistry:
             class: App\Tests\Support\Fake\FakeCompanyRegistry
         App\Billing\Application\Port\VatNumberChecker:

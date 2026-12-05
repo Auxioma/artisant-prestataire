@@ -12,14 +12,12 @@ use App\Shared\Application\Bus\CommandBus;
 use App\Shared\Application\Bus\QueryBus;
 use App\Shared\Application\Security\IpAnonymizer;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\FlashBagAwareSessionInterface;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
@@ -110,11 +108,8 @@ final class HelpController extends AbstractController
 
     /** P14.1 — suggestions instantanées (questions correspondant à la saisie). */
     #[Route('/api/aide/suggestions', name: 'content_faq_suggest', methods: ['GET'])]
-    public function suggest(Request $request, #[Autowire(service: 'limiter.autocomplete')] RateLimiterFactoryInterface $limiter): JsonResponse
+    public function suggest(Request $request): JsonResponse
     {
-        if (!$limiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
-            return new JsonResponse(['suggestions' => []], Response::HTTP_TOO_MANY_REQUESTS);
-        }
         $results = $this->questions(FaqQuery::search($request->query->getString('q'), self::SUGGESTIONS));
 
         return new JsonResponse(['suggestions' => array_map(fn (FaqQuestion $q): array => [
