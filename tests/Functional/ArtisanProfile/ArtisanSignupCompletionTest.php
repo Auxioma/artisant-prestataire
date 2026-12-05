@@ -6,7 +6,6 @@ namespace App\Tests\Functional\ArtisanProfile;
 
 use App\ArtisanProfile\Application\EventHandler\RefreshProfileCompletion;
 use App\ArtisanProfile\Application\EventHandler\SendSignupReceived;
-use App\ArtisanProfile\Application\EventHandler\TrackDocumentScan;
 use App\ArtisanProfile\Application\Verification\ApproveArtisan;
 use App\ArtisanProfile\Application\Verification\ReinstateArtisan;
 use App\ArtisanProfile\Application\Verification\RejectArtisan;
@@ -21,12 +20,8 @@ use App\Catalog\Application\Geo\GeoReferentialImporter;
 use App\Catalog\Application\Geo\Port\GeoReferentialSourceFactory;
 use App\Identity\Application\Legal\PublishLegalDocument;
 use App\Shared\Application\Bus\CommandBus;
-use App\Shared\Application\Storage\ScanQuarantinedFile;
 use App\Shared\Domain\Event\Integration\ProfessionalAccountVerified;
-use App\Shared\Domain\Storage\FileAvailable;
-use App\Shared\Domain\Storage\FileQuarantined;
 use App\Shared\Infrastructure\Persistence\DbalValue;
-use App\Tests\Support\Fake\AcceptingHumanVerification;
 use App\Tests\Support\Fake\FakeCompanyRegistry;
 use App\Tests\Support\StorageSamples;
 use Doctrine\DBAL\Connection;
@@ -109,7 +104,7 @@ final class ArtisanSignupCompletionTest extends WebTestCase
             'password' => ['first' => self::PASSWORD, 'second' => self::PASSWORD], 'terms' => '1',
             'legalVersions' => (string) $crawler->filter('#artisan_account_legalVersions')->attr('value'),
             '_token' => (string) $crawler->filter('#artisan_account__token')->attr('value'),
-        ], 'cf-turnstile-response' => AcceptingHumanVerification::HUMAN]);
+        ]]);
         $this->client->request('POST', '/inscription/pro/entreprise', ['_token' => $this->token('/inscription/pro/entreprise'), 'siret' => FakeCompanyRegistry::ACTIVE, 'trade_name' => 'Atelier Fictif', 'vat_number' => 'FR68900000001', 'vat_status' => 'assujetti', 'action' => 'continue']);
         $crawler = $this->client->request('GET', '/inscription/pro/metiers');
         $ids = $crawler->filter('input[name="jobs[]"]')->each(static fn ($n): string => (string) $n->attr('value'));
@@ -139,20 +134,6 @@ final class ArtisanSignupCompletionTest extends WebTestCase
     private function upload(string $slot, string $path, string $name, string $field = 'document'): void
     {
         $this->client->request('POST', '/inscription/pro/justificatifs', ['_token' => $this->token('/inscription/pro/justificatifs'), 'slot' => $slot, 'action' => 'upload'], [$field => new UploadedFile($path, $name, null, null, true)]);
-    }
-
-    private function scan(string $fileId): void
-    {
-        $scan = self::getContainer()->get(ScanQuarantinedFile::class);
-        $track = self::getContainer()->get(TrackDocumentScan::class);
-        \assert($scan instanceof ScanQuarantinedFile && $track instanceof TrackDocumentScan);
-        $purpose = $this->value("SELECT purpose FROM shared.stored_file WHERE id = '".$fileId."'");
-        $scan(new FileQuarantined($fileId, $purpose, new \DateTimeImmutable()));
-        // En production, le bus d'événements enregistre la transaction (middleware doctrine_transaction).
-        $track(new FileAvailable($fileId, $purpose, new \DateTimeImmutable()));
-        $em = self::getContainer()->get(EntityManagerInterface::class);
-        \assert($em instanceof EntityManagerInterface);
-        $em->flush();
     }
 
     public function testFullTunnelFromZoneToSubmission(): void
@@ -186,10 +167,10 @@ final class ArtisanSignupCompletionTest extends WebTestCase
         $this->upload('identity', StorageSamples::file(StorageSamples::jpeg()), 'piece-identite.jpg', 'photo');
         self::assertResponseRedirects('/inscription/pro/justificatifs', 303);
         $this->upload('kbis', StorageSamples::file(StorageSamples::pdf()), 'kbis.pdf');
-        self::assertSame('2|quarantined', $this->value("SELECT count(*) || '|' || min(status) FROM artisan.document"));
+        self::assertSame('2|pending_review', $this->value("SELECT count(*) || '|' || min(status) FROM artisan.document"));
         $this->upload('insurance_decennial', StorageSamples::file(StorageSamples::pdf()), 'decennale.pdf');
         self::assertSame('2027-12-31', $this->value("SELECT expires_on::text FROM artisan.document WHERE type = 'insurance_decennial'"), 'échéance reprise de l’assurance (RG-032)');
-        self::assertSame('3|0', $this->value("SELECT count(*) || '|' || count(*) FILTER (WHERE f.wrapped_dek IS NOT NULL) FROM artisan.document d JOIN shared.stored_file f ON f.id = d.file_id"), 'chiffrés après analyse seulement');
+        self::assertSame('3|3', $this->value("SELECT count(*) || '|' || count(*) FILTER (WHERE f.wrapped_dek IS NOT NULL) FROM artisan.document d JOIN shared.stored_file f ON f.id = d.file_id"), 'chiffrés dès l’envoi');
 
         $this->client->request('POST', '/inscription/pro/justificatifs', ['_token' => $this->token('/inscription/pro/justificatifs'), 'action' => 'continue']);
         self::assertResponseStatusCodeSame(422);
@@ -198,7 +179,7 @@ final class ArtisanSignupCompletionTest extends WebTestCase
         $this->client->request('POST', '/inscription/pro/justificatifs', ['_token' => $this->token('/inscription/pro/justificatifs'), 'action' => 'later']);
         self::assertResponseRedirects('/inscription/pro/profil', 303);
 
-        // Étape 7 : aperçu honnête de la carte, récapitulatif, logo servi seulement après analyse.
+        // Étape 7 : aperçu honnête de la carte, récapitulatif, logo servi dès l’envoi.
         $crawler = $this->client->request('GET', '/inscription/pro/profil');
         self::assertSame('Atelier Fictif', $crawler->filter('.tm-card-artisan__name')->text());
         self::assertCount(0, $crawler->filter('.tm-card-artisan__rating'), 'aucune note inventée');
@@ -209,10 +190,6 @@ final class ArtisanSignupCompletionTest extends WebTestCase
         $this->client->request('POST', '/inscription/pro/profil', ['_token' => $this->token('/inscription/pro/profil'), 'description' => 'Brouillon conservé', 'action' => 'upload_logo'], ['logo' => new UploadedFile(StorageSamples::file(StorageSamples::png()), 'logo.png', null, null, true)]);
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('#description', 'Brouillon conservé');
-        $logo = $this->value('SELECT logo_file_id FROM artisan.artisan_profile');
-        $this->client->request('GET', '/inscription/pro/logo');
-        self::assertResponseStatusCodeSame(404, 'logo en quarantaine jamais servi');
-        $this->scan($logo);
         $this->client->request('GET', '/inscription/pro/logo');
         self::assertResponseIsSuccessful();
         self::assertResponseHeaderSame('Content-Type', 'image/png');
@@ -312,7 +289,6 @@ final class ArtisanSignupCompletionTest extends WebTestCase
         self::assertSame('shredded|replaced|shredded', $this->value("SELECT d.status || '|' || d.reason || '|' || f.status FROM artisan.document d JOIN shared.stored_file f ON f.id = d.file_id WHERE d.file_id = '".$first."'"));
 
         $current = $this->value("SELECT file_id FROM artisan.document WHERE status <> 'shredded'");
-        $this->scan($current);
         self::assertSame('pending_review|true', $this->value("SELECT d.status || '|' || (f.wrapped_dek IS NOT NULL)::text FROM artisan.document d JOIN shared.stored_file f ON f.id = d.file_id WHERE d.file_id = '".$current."'"));
         $crawler = $this->client->request('GET', '/inscription/pro/justificatifs');
         self::assertStringContainsString('kbis-recent.pdf', $crawler->filter('.tm-doc')->eq(1)->text());
@@ -393,10 +369,9 @@ final class ArtisanSignupCompletionTest extends WebTestCase
         self::assertSelectorTextContains('h1', 'Un complément est demandé');
         self::assertStringContainsString('Merci de déposer votre attestation RC Pro.', $crawler->filter('.tm-submitted__notice')->text());
 
-        // BO03 : validation possible seulement avec toutes les pièces obligatoires déposées et analysées.
+        // BO03 : validation possible seulement avec toutes les pièces obligatoires déposées.
         foreach (['identity', 'kbis', 'insurance_decennial', 'insurance_rc', 'rge', 'qualification:RGE QualiPAC'] as $slot) {
             $this->upload($slot, StorageSamples::file(StorageSamples::pdf()), 'piece.pdf');
-            $this->scan($this->value("SELECT file_id FROM artisan.document WHERE status = 'quarantined'"));
         }
         $this->dispatch(new ApproveArtisan($id, self::ADMIN));
         // RG-044 : crédit gratuit attribué à la vérification (événement d'intégration relayé par l'outbox vers Billing).

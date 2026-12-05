@@ -8,8 +8,6 @@ use App\Identity\Application\Login\RecordLogin;
 use App\Identity\Application\Port\KnownDevices;
 use App\Shared\Application\Audit\AuditTrail;
 use App\Shared\Application\Bus\CommandBus;
-use App\Shared\Application\Integration\ExternalServiceUnavailable;
-use App\Shared\Application\Security\HumanVerification;
 use App\Shared\Application\Security\IpAnonymizer;
 use App\Shared\Domain\Audit\AuditRecord;
 use App\Shared\Domain\Identifier\IdGenerator;
@@ -25,7 +23,7 @@ use Symfony\Component\Security\Http\Event\LoginFailureEvent;
 use Symfony\Component\Security\Http\Event\LoginSuccessEvent;
 
 /**
- * RG-045 et E-05 autour du formulaire de connexion : blocage et captcha AVANT tout chargement de compte ou calcul
+ * RG-045 et E-05 autour du formulaire de connexion : blocage AVANT tout chargement de compte ou calcul
  * Argon2id (même comportement qu'un compte existe ou non), comptage des échecs, appareil de connexion, audit.
  */
 final readonly class LoginSubscriber implements EventSubscriberInterface
@@ -33,11 +31,9 @@ final readonly class LoginSubscriber implements EventSubscriberInterface
     public const string DEVICE_COOKIE = KnownDevices::COOKIE;
     public const string SESSION_TRACK = 'identity.login_track';
     private const int DEVICE_COOKIE_DAYS = 400;
-    private const string CAPTCHA_FIELD = 'cf-turnstile-response';
 
     public function __construct(
         private LoginAttemptGuard $guard,
-        private HumanVerification $humans,
         private CommandBus $commands,
         private AuditTrail $audit,
         private IpAnonymizer $ipAnonymizer,
@@ -71,16 +67,6 @@ final readonly class LoginSubscriber implements EventSubscriberInterface
         if (null !== $until) {
             $minutes = max(1, (int) round(($until->getTimestamp() - $this->clock->now()->getTimestamp()) / 60));
             throw new CustomUserMessageAuthenticationException(\sprintf('Trop de tentatives. Réessayez dans %d minute%s ou réinitialisez votre mot de passe.', $minutes, $minutes > 1 ? 's' : ''));
-        }
-        if ($this->guard->requiresCaptcha($email, $ip)) {
-            try {
-                $human = $this->humans->verify($request?->request->getString(self::CAPTCHA_FIELD) ?? '', $ip, 'login');
-            } catch (ExternalServiceUnavailable) {
-                throw new CustomUserMessageAuthenticationException('Vérification anti-robot momentanément indisponible. Réessayez dans quelques minutes.');
-            }
-            if (!$human) {
-                throw new CustomUserMessageAuthenticationException('Merci de confirmer que vous n’êtes pas un robot.');
-            }
         }
     }
 

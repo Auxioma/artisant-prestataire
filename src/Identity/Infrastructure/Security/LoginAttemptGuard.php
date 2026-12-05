@@ -13,12 +13,10 @@ use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\RateLimiter\Storage\CacheStorage;
 
 /**
- * RG-045 — échecs de connexion comptés par compte ET par IP (fenêtre glissante, seuils administrables
- * `auth.login_max_attempts` / `auth.login_window_min`) :
- *   - seuil atteint (compte ou IP) → captcha exigé (Turnstile) ;
- *   - double du seuil pour le couple compte + IP → connexion refusée jusqu'à la fin de la fenêtre (palier de délai, P-44).
- * Le compteur par compte protège des attaques distribuées ; le blocage dur, limité au couple, évite qu'un tiers puisse
- * verrouiller le compte de quelqu'un d'autre depuis une autre IP.
+ * RG-045 — échecs de connexion comptés pour le couple compte + IP (fenêtre glissante, seuils administrables
+ * `auth.login_max_attempts` / `auth.login_window_min`) : au double du seuil, connexion refusée jusqu'à la fin de la
+ * fenêtre (palier de délai, P-44). Limité au couple, le blocage évite qu'un tiers puisse verrouiller le compte de
+ * quelqu'un d'autre depuis une autre IP. Aucun captcha : rien ne ralentit une connexion normale.
  */
 final readonly class LoginAttemptGuard
 {
@@ -32,12 +30,6 @@ final readonly class LoginAttemptGuard
         $this->storage = new CacheStorage($pool);
     }
 
-    public function requiresCaptcha(?string $email, ?string $ip): bool
-    {
-        return $this->exhausted($this->limiter('account', $this->max(), self::accountKey($email)))
-            || $this->exhausted($this->limiter('ip', $this->max(), self::ipKey($ip)));
-    }
-
     /** @return \DateTimeImmutable|null fin du blocage, null si la tentative est permise */
     public function blockedUntil(?string $email, ?string $ip): ?\DateTimeImmutable
     {
@@ -48,38 +40,25 @@ final readonly class LoginAttemptGuard
 
     public function recordFailure(?string $email, ?string $ip): void
     {
-        $this->limiter('account', $this->max(), self::accountKey($email))->consume();
-        $this->limiter('ip', $this->max(), self::ipKey($ip))->consume();
         $this->pair($email, $ip)->consume();
     }
 
-    /** Connexion réussie : compteurs du compte remis à zéro (celui de l'IP reste : il protège les autres comptes). */
+    /** Connexion réussie : compteur remis à zéro. */
     public function recordSuccess(?string $email, ?string $ip): void
     {
-        $this->limiter('account', $this->max(), self::accountKey($email))->reset();
         $this->pair($email, $ip)->reset();
     }
 
     private function pair(?string $email, ?string $ip): LimiterInterface
     {
-        return $this->limiter('pair', 2 * $this->max(), self::accountKey($email).'|'.self::ipKey($ip));
-    }
-
-    private function exhausted(LimiterInterface $limiter): bool
-    {
-        return 0 === $limiter->consume(0)->getRemainingTokens();
-    }
-
-    private function limiter(string $scope, int $limit, string $key): LimiterInterface
-    {
         $factory = new RateLimiterFactory([
-            'id' => 'login_'.$scope,
+            'id' => 'login_pair',
             'policy' => 'sliding_window',
-            'limit' => $limit,
+            'limit' => 2 * $this->max(),
             'interval' => \sprintf('%d minutes', $this->settings->int(SettingKey::AuthLoginWindowMin)),
         ], $this->storage);
 
-        return $factory->create($key);
+        return $factory->create(self::accountKey($email).'|'.self::ipKey($ip));
     }
 
     private function max(): int

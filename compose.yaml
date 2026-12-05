@@ -18,7 +18,6 @@ x-app: &app
     # Dev uniquement : la clé maître sert aux deux usages. En prod, clés dédiées (recherche / administration) via secrets.
     MEILISEARCH_SEARCH_KEY: trouvemoi-dev-master-key
     MEILISEARCH_ADMIN_KEY: trouvemoi-dev-master-key
-    CLAMAV_DSN: tcp://clamav:3310
   depends_on:
     database: { condition: service_healthy }
     redis: { condition: service_healthy }
@@ -86,12 +85,6 @@ services:
     volumes:
       - meili_data:/meili_data
 
-  clamav:
-    restart: unless-stopped   # relance après un redémarrage du serveur (incident 502 du 24/11)
-    image: clamav/clamav-debian:1.4  # variante Debian : amd64 + arm64
-    volumes:
-      - clamav_data:/var/lib/clamav
-
   mailer:
     restart: unless-stopped   # relance après un redémarrage du serveur (incident 502 du 24/11)
     image: axllent/mailpit:v1.21
@@ -103,4 +96,3 @@ volumes:
   database_data:
   redis_data:
   meili_data:
-  clamav_data:

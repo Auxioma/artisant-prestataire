@@ -9,8 +9,6 @@ use App\Billing\Application\Credit\CreditLedger;
 use App\Identity\Application\Command\RegisterUser;
 use App\QuoteRequest\Application\Dispatch\DispatchQuoteRequest;
 use App\QuoteRequest\Application\Submission\SubmitQuoteRequest;
-use App\Shared\Application\Storage\ScanQuarantinedFile;
-use App\Shared\Domain\Storage\FileQuarantined;
 use App\Shared\Infrastructure\Persistence\DbalValue;
 use App\Tests\Support\ArtisanDossier;
 use App\Tests\Support\StorageSamples;
@@ -76,7 +74,7 @@ final class QuoteDocumentPageTest extends WebTestCase
         $this->client->request('POST', '/espace-pro/devis/document?demande='.self::REQUEST, ['_token' => $token, 'subject' => 'Réparation de la fuite', 'validity_days' => '30', 'amounts' => ['2000' => '1 000,00', '1000' => '']], ['documents' => [$this->upload(StorageSamples::pdf(), 'devis-logiciel.pdf', 'application/pdf')]]);
         self::assertResponseRedirects('/espace-pro/devis/nouveau?demande='.self::REQUEST);
         $crawler = $this->client->followRedirect();
-        self::assertStringContainsString('analyse antivirus en cours', $crawler->filter('.tm-toasts')->text());
+        self::assertStringContainsString('Devis joint.', $crawler->filter('.tm-toasts')->text());
         self::assertSame('document', $crawler->filter('input[name="mode"]:checked')->attr('value'));
         self::assertStringContainsString('devis-logiciel.pdf', $crawler->filter('.tm-qedoc__files')->text());
         self::assertSame('1000,00', preg_replace('/\s/u', '', (string) $crawler->filter('#amount-2000')->attr('value')));
@@ -89,14 +87,8 @@ final class QuoteDocumentPageTest extends WebTestCase
         \assert($ledger instanceof CreditLedger);
         $ledger->grantFree('0190f5e4-0000-7000-8000-0000000f2301', $this->artisan, self::DOSSIER_USER, 1, null, new \DateTimeImmutable());
 
-        // Analyse antivirus en cours : envoi refusé, sans débit, avec une explication.
+        // Aucune analyse antivirus : envoi possible aussitôt.
         $send = ['_token' => $token, 'mode' => 'document', 'subject' => 'Réparation de la fuite', 'validity_days' => '30', 'amounts' => ['2000' => '1 000,00']];
-        $this->client->request('POST', '/espace-pro/devis/envoyer?demande='.self::REQUEST, $send);
-        self::assertResponseRedirects();
-        self::assertStringContainsString('Analyse antivirus', $this->client->followRedirect()->filter('.tm-toasts')->text());
-        self::assertSame('draft', $this->dossierValue("SELECT status FROM quote.quote WHERE request_id = '".self::REQUEST."'"));
-
-        $this->scanAll();
         $this->client->request('POST', '/espace-pro/devis/envoyer?demande='.self::REQUEST, $send);
         self::assertResponseRedirects();
         $crawler = $this->client->followRedirect();
@@ -125,14 +117,8 @@ final class QuoteDocumentPageTest extends WebTestCase
         $crawler = $this->client->followRedirect();
         self::assertStringContainsString('Un PDF se joint seul', $crawler->filter('.tm-toasts')->text(), 'PDF après des photos : refusé, expliqué');
         self::assertCount(2, $crawler->filter('.tm-qedoc__file'));
-        self::assertStringContainsString('Analyse antivirus…', $crawler->filter('.tm-qedoc__files')->text());
+        self::assertStringContainsString('Prêt', $crawler->filter('.tm-qedoc__files')->text(), 'fichiers prêts dès l’envoi');
 
-        // Aperçu avant la fin de l'analyse : explication dans l'éditeur, pas de page d'erreur.
-        $this->client->request('GET', '/espace-pro/devis/apercu?demande='.self::REQUEST);
-        self::assertResponseRedirects();
-        $this->client->followRedirect();
-
-        $this->scanAll();
         $this->client->request('GET', '/espace-pro/devis/document/etat?demande='.self::REQUEST);
         $state = json_decode((string) $this->client->getResponse()->getContent(), true);
         self::assertIsArray($state);
@@ -161,7 +147,6 @@ final class QuoteDocumentPageTest extends WebTestCase
         $token = (string) $crawler->filter('input[name="_token"]')->attr('value');
         $form = ['_token' => $token, 'subject' => 'Réparation de la fuite', 'validity_days' => '30', 'amounts' => ['2000' => '100']];
         $this->client->request('POST', '/espace-pro/devis/document?demande='.self::REQUEST, $form, ['documents' => [$this->upload(StorageSamples::pdf(), 'v1.pdf', 'application/pdf')]]);
-        $this->scanAll();
         $ledger = self::getContainer()->get(CreditLedger::class);
         \assert($ledger instanceof CreditLedger);
         $ledger->grantFree('0190f5e4-0000-7000-8000-0000000f2301', $this->artisan, self::DOSSIER_USER, 1, null, new \DateTimeImmutable());
@@ -177,10 +162,6 @@ final class QuoteDocumentPageTest extends WebTestCase
         $crawler = $this->client->followRedirect();
         self::assertSame(['v2.png'], $crawler->filter('.tm-qedoc__name')->each(static fn ($n): string => $n->text()));
 
-        // Envoi pendant l'analyse : refus expliqué, version 1 inchangée.
-        $this->client->request('POST', '/espace-pro/devis/reviser?demande='.self::REQUEST, ['mode' => 'document', 'amounts' => ['2000' => '120']] + $form);
-        self::assertStringContainsString('Analyse antivirus', (string) $this->client->getResponse()->getContent());
-        $this->scanAll();
         $this->client->request('POST', '/espace-pro/devis/reviser?demande='.self::REQUEST, ['mode' => 'document', 'amounts' => ['2000' => '120']] + $form);
         self::assertResponseRedirects();
         self::assertMatchesRegularExpression('/Version 2 du devis/', $this->client->followRedirect()->filter('.tm-toasts')->text());
@@ -196,15 +177,6 @@ final class QuoteDocumentPageTest extends WebTestCase
     private function upload(string $content, string $name, string $mime): UploadedFile
     {
         return new UploadedFile(StorageSamples::file($content), $name, $mime, null, true);
-    }
-
-    private function scanAll(): void
-    {
-        $scan = self::getContainer()->get(ScanQuarantinedFile::class);
-        \assert($scan instanceof ScanQuarantinedFile);
-        foreach ($this->connection()->fetchFirstColumn("SELECT id FROM shared.stored_file WHERE purpose = 'quote_pdf' AND status = 'quarantined'") as $id) {
-            $scan(new FileQuarantined(DbalValue::string($id), 'quote_pdf', new \DateTimeImmutable()));
-        }
     }
 
     private function connection(): Connection

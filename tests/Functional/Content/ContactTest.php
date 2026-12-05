@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Content;
 
 use App\Shared\Infrastructure\Persistence\DbalValue;
-use App\Tests\Support\Fake\AcceptingHumanVerification;
 use App\Tests\Support\StorageSamples;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -38,7 +37,7 @@ final class ContactTest extends WebTestCase
         $crawler = $this->client->request('GET', '/contact?motif=Partenariat');
         self::assertResponseIsSuccessful();
         self::assertSame('Partenariat', $crawler->filter('#reason option[selected]')->text(), 'motif pré-sélectionné depuis le lien');
-        self::assertCount(1, $crawler->filter('.cf-turnstile[data-action="contact"]'));
+        self::assertCount(0, $crawler->filter('.cf-turnstile'), 'aucun captcha');
 
         $path = StorageSamples::file(StorageSamples::pdf());
         $this->client->request('POST', '/contact', $this->form(['request_reference' => 'TM-2026-0001']), ['attachment' => new UploadedFile($path, 'capture.pdf', 'application/pdf', null, true)]);
@@ -106,7 +105,6 @@ final class ContactTest extends WebTestCase
             'phone' => '06 11 22 33 44',
             'message' => self::MESSAGE,
             'consent' => '1',
-            'cf-turnstile-response' => AcceptingHumanVerification::HUMAN,
         ];
     }
 }

@@ -321,8 +321,6 @@
     .tm-strength[data-level='2'] .tm-strength__fill { background: var(--success); }
     .tm-strength[data-level='3'] .tm-strength__fill { background: var(--color-success-text); }
 
-    .cf-turnstile { min-height: 0; }
-
     @media (min-width: 768px) {
         .tm-card-panel { padding: var(--space-6); }
         .tm-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }

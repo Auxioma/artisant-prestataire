@@ -17,7 +17,7 @@ use App\Shared\Domain\Storage\FilePurpose;
 use App\Shared\Domain\Time\Clock;
 
 /**
- * Pipeline ADR-0008 (taille, type réel, assainissement, quarantaine, antivirus asynchrone, chiffrement). Une nouvelle
+ * Pipeline ADR-0008 (taille, type réel, assainissement, chiffrement) : la pièce part aussitôt en contrôle (BO03). Une nouvelle
  * pièce remplace la précédente du même emplacement, dont le fichier est détruit (crypto-shredding).
  */
 final readonly class UploadDocumentHandler implements CommandHandler
@@ -62,6 +62,8 @@ final readonly class UploadDocumentHandler implements CommandHandler
                 $this->shredder->shred($previous->fileId(), 'artisan_document_replaced'); // acteur « système » : remplacement par le titulaire
             }
         }
-        $this->documents->add(ArtisanDocument::upload($command->documentId, $profile->id()->value, $slot->type, $slot->subject, $file->id, $file->originalName, $slot->expiresOn, $now));
+        $document = ArtisanDocument::upload($command->documentId, $profile->id()->value, $slot->type, $slot->subject, $file->id, $file->originalName, $slot->expiresOn, $now);
+        $document->markScanned($now); // fichier disponible dès l'envoi : directement à contrôler
+        $this->documents->add($document);
     }
 }

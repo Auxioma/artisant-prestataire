@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Shared\Infrastructure\Console;
 
 use App\Shared\Application\Security\SecretBox;
-use App\Shared\Application\Storage\Port\AntivirusScanner;
 use App\Shared\Application\Storage\Port\ObjectStorage;
 use App\Shared\Application\Storage\Port\StorageZone;
 use App\Shared\Application\Storage\StoredFileNotFound;
@@ -27,7 +26,7 @@ use Symfony\Component\Mime\Address;
  * Contrôle de la configuration de production, lisible dans un journal public (workflow « Diagnostic serveur ») : états
  * seulement (OK / À CORRIGER), jamais une valeur, une clé ni un DSN. Les contrôles réels (chiffrement, transport e-mail)
  * sont ceux qui, mal configurés, provoquent une erreur 500 : étape 4 du tunnel (adresse chiffrée), formulaire de contact
- * (accusé de réception envoyé pendant la requête), captcha (clés de test qui laissent tout passer), étape 3 (photos : stockage des fichiers, antivirus, file de messages et workers).
+ * (accusé de réception envoyé pendant la requête), étape 3 (photos : stockage des fichiers, file de messages et workers).
  */
 #[AsCommand(name: 'app:config:check', description: 'Vérifie la configuration (clé de chiffrement, e-mail, envoi de fichiers) sans afficher de valeur')]
 final class CheckConfigurationCommand extends Command
@@ -44,15 +43,10 @@ final class CheckConfigurationCommand extends Command
         #[Autowire('%env(SUPPORT_INBOX)%')]
         private readonly string $supportInbox,
         private readonly ObjectStorage $storage,
-        private readonly AntivirusScanner $antivirus,
         #[Autowire(service: 'messenger.transport.async')]
         private readonly object $queue,
         private readonly Connection $connection,
         private readonly IdGenerator $ids,
-        #[Autowire('%env(TURNSTILE_SITE_KEY)%')]
-        private readonly string $turnstileSiteKey,
-        #[Autowire('%env(TURNSTILE_SECRET_KEY)%')]
-        private readonly string $turnstileSecret,
         #[Autowire('%app.storage_dir%')]
         private readonly string $storageDir,
         #[Autowire('%kernel.project_dir%/public')]
@@ -97,19 +91,10 @@ final class CheckConfigurationCommand extends Command
             },
             'Expéditeur (MAILER_SENDER)' => fn (): Address => Address::create($this->sender),
             'Boîte support (SUPPORT_INBOX)' => fn (): Address => Address::create($this->supportInbox),
-            // Clés de test publiques de Cloudflare (1x…, 2x…, 3x…) : le captcha répond toujours « succès » (ou toujours non).
-            'Captcha (TURNSTILE_*)' => function (): void {
-                foreach (['site' => $this->turnstileSiteKey, 'secrète' => $this->turnstileSecret] as $kind => $key) {
-                    if ('' === $key || 1 === preg_match('/^[123]x0{20,}/', $key)) {
-                        throw new \RuntimeException(\sprintf('clé %s absente ou clé de test Cloudflare : le captcha ne protège rien.', $kind));
-                    }
-                }
-            },
-            // Étape 3 : chaque fichier déposé est écrit en quarantaine, analysé par un worker, puis rangé en documents.
-            'Stockage fichiers, quarantaine' => fn () => $this->probeStorage(StorageZone::Quarantine),
+            // Étape 3 : chaque fichier déposé est assaini puis rangé directement en documents.
             'Stockage fichiers, documents' => fn () => $this->probeStorage(StorageZone::Documents),
-            // Fichiers analysés en base mais absents du dossier lu par le site : worker démarré avec un autre STORAGE_DIR
-            // (lancé avant une modification de .env.local) ; il a rangé les fichiers ailleurs.
+            // Fichiers disponibles en base mais absents du dossier lu par le site : STORAGE_DIR modifié depuis leur dépôt,
+            // ou fichiers rangés par un processus lancé avec un autre STORAGE_DIR.
             'Fichiers récents lisibles' => function (): void {
                 $ids = $this->connection->fetchFirstColumn("SELECT id FROM shared.stored_file WHERE status = 'available' ORDER BY created_at DESC LIMIT 20");
                 $missing = 0;
@@ -131,15 +116,6 @@ final class CheckConfigurationCommand extends Command
                     throw new \RuntimeException(\sprintf('%d fichier(s) récent(s) sur %d illisibles dans STORAGE_DIR : %s.', $missing, \count($ids), $hint));
                 }
             },
-            'Antivirus (CLAMAV_DSN)' => function (): void {
-                $stream = fopen('php://memory', 'w+');
-                \assert(false !== $stream);
-                fwrite($stream, 'contrôle de configuration');
-                rewind($stream);
-                if (null !== $this->antivirus->scan($stream)) {
-                    throw new \RuntimeException('Un contenu sain est signalé comme infecté.');
-                }
-            },
             'File de messages (MESSENGER_*)' => function (): void {
                 if ($this->queue instanceof MessageCountAwareInterface) {
                     $this->queue->getMessageCount();
@@ -147,9 +123,15 @@ final class CheckConfigurationCommand extends Command
             },
             'Workers (traitements en arrière-plan)' => function (): void {
                 $late = DbalValue::int($this->connection->fetchOne("SELECT count(*) FROM shared.outbox_message WHERE dispatched_at IS NULL AND occurred_at < now() - interval '5 minutes'"));
-                $stuck = DbalValue::int($this->connection->fetchOne("SELECT count(*) FROM shared.stored_file WHERE status = 'quarantined' AND created_at < now() - interval '15 minutes'"));
-                if ($late > 0 || $stuck > 0) {
-                    throw new \RuntimeException(\sprintf('%d événement(s) non relayé(s) depuis 5 min, %d fichier(s) en analyse depuis 15 min : relais ou worker arrêté.', $late, $stuck));
+                if ($late > 0) {
+                    throw new \RuntimeException(\sprintf('%d événement(s) non relayé(s) depuis 5 min : relais ou worker arrêté.', $late));
+                }
+            },
+            // Fichiers déposés quand l'antivirus existait et jamais analysés : à libérer une fois pour toutes.
+            'Fichiers en quarantaine' => function (): void {
+                $stuck = DbalValue::int($this->connection->fetchOne("SELECT count(*) FROM shared.stored_file WHERE status = 'quarantined'"));
+                if ($stuck > 0) {
+                    throw new \RuntimeException(\sprintf('%d fichier(s) bloqué(s) : lancer app:storage:release-quarantine.', $stuck));
                 }
             },
         ];

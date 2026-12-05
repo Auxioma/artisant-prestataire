@@ -56,9 +56,7 @@ use App\Shared\Application\Identity\CreateClientAccount;
 use App\Shared\Application\Identity\UserContact;
 use App\Shared\Application\Identity\UserContactDetails;
 use App\Shared\Application\Identity\UserPhone;
-use App\Shared\Application\Integration\ExternalServiceUnavailable;
 use App\Shared\Application\Security\CurrentUser;
-use App\Shared\Application\Security\HumanVerification;
 use App\Shared\Application\Security\IpAnonymizer;
 use App\Shared\Application\Settings\SettingKey;
 use App\Shared\Application\Settings\SettingsProvider;
@@ -97,8 +95,6 @@ final class RequestTunnelController extends AbstractController
     /** Valeur « Autre catégorie » du formulaire de proposition de métier (BO06). */
     private const string NEW_CATEGORY = 'autre';
     private const int TOKEN_BYTES = 32;
-    private const string TURNSTILE_FIELD = 'cf-turnstile-response';
-    private const string CAPTCHA_ACTION = 'request';
     private const string CONFIRM_MESSAGE = 'Confirmez l’exactitude des informations fournies.';
     /** Côté de la vignette d'aperçu (pixels) : nette sur écran haute densité, quelques dizaines de Ko. */
     private const int THUMBNAIL_SIDE = 480;
@@ -114,7 +110,6 @@ final class RequestTunnelController extends AbstractController
         private readonly CurrentUser $currentUser,
         private readonly SettingsProvider $settings,
         private readonly IdGenerator $ids,
-        private readonly HumanVerification $humans,
         private readonly IpAnonymizer $ipAnonymizer,
         #[Autowire(service: 'limiter.request_submit')]
         private readonly RateLimiterFactory $submitLimiter,
@@ -249,7 +244,7 @@ final class RequestTunnelController extends AbstractController
     }
 
     /**
-     * P11.7 — envoi : compte client à l'e-mail vérifié (RG-040), limite d'envoi, captcha invisible, puis demande créée
+     * P11.7 — envoi : compte client à l'e-mail vérifié (RG-040), limite d'envoi, puis demande créée
      * depuis le brouillon. En cas d'échec, le brouillon est conservé et l'erreur affichée sur le récapitulatif.
      */
     private function submit(Request $request, DraftOwner $owner): Response
@@ -259,10 +254,8 @@ final class RequestTunnelController extends AbstractController
         $error = match (true) {
             null === $owner->userId && !$awaitingActivation => 'Créez votre compte ou connectez-vous (étape « Coordonnées ») pour envoyer votre demande : votre brouillon est conservé.',
             !$request->request->getBoolean('confirm') => self::CONFIRM_MESSAGE,
-            default => $this->captchaError($request)
-                // Limite comptée après le captcha (un essai refusé ne l'entame pas), par compte quand il existe : sur
-                // mobile, l'adresse IP est partagée par de nombreux abonnés de l'opérateur.
-                ?? self::limitError($this->submitLimiter->create(null !== $owner->userId ? 'u:'.$owner->userId : ($request->getClientIp() ?? 'unknown'))->consume(), 'Vous avez déjà envoyé plusieurs demandes'),
+            // Limite par compte quand il existe : sur mobile, l'adresse IP est partagée par de nombreux abonnés.
+            default => self::limitError($this->submitLimiter->create(null !== $owner->userId ? 'u:'.$owner->userId : ($request->getClientIp() ?? 'unknown'))->consume(), 'Vous avez déjà envoyé plusieurs demandes'),
         };
         if (null !== $error) {
             return $this->page($request, $owner, RequestDraftEditor::STEP_RECAP, new DraftRejected($error, self::CONFIRM_MESSAGE === $error ? ['confirm' => 'Cochez cette case pour envoyer votre demande.'] : []), $request->request->all());
@@ -295,20 +288,9 @@ final class RequestTunnelController extends AbstractController
         return \sprintf('%s : merci de réessayer dans %d minute%s.', $reason, $minutes, $minutes > 1 ? 's' : '');
     }
 
-    private function captchaError(Request $request): ?string
-    {
-        try {
-            return $this->humans->verify($request->request->getString(self::TURNSTILE_FIELD), $request->getClientIp(), self::CAPTCHA_ACTION)
-                ? null
-                : 'La vérification anti-robot a échoué. Merci de réessayer.';
-        } catch (ExternalServiceUnavailable) {
-            return 'Le service de vérification anti-robot est momentanément indisponible. Merci de réessayer dans quelques minutes.';
-        }
-    }
-
     /**
      * P11.6 (Figma 5:162) — compte créé dans le tunnel (A02 : CGU, mot de passe — ou aucun avec « Créer mon compte plus
-     * tard », lien magique —, téléphone ; captcha, limite). Même issue
+     * tard », lien magique —, téléphone ; limite). Même issue
      * que l'adresse soit nouvelle ou déjà inscrite (anti-énumération) : l'identifiant réservé est noté sur le brouillon,
      * la demande partira à l'activation (E-11).
      */
@@ -331,10 +313,9 @@ final class RequestTunnelController extends AbstractController
         if ([] !== $errors) {
             throw new DraftRejected('Certaines informations sont manquantes.', $errors);
         }
-        $captcha = $this->captchaError($request)
-            ?? self::limitError($this->signupLimiter->create($request->getClientIp() ?? 'unknown')->consume(), 'Trop de tentatives d’inscription depuis votre connexion');
-        if (null !== $captcha) {
-            throw new DraftRejected($captcha);
+        $limit = self::limitError($this->signupLimiter->create($request->getClientIp() ?? 'unknown')->consume(), 'Trop de tentatives d’inscription depuis votre connexion');
+        if (null !== $limit) {
+            throw new DraftRejected($limit);
         }
         $postalCode = $draft->address['postal_code'] ?? throw new DraftRejected('Indiquez d’abord le lieu de l’intervention.');
         $userId = $this->ids->next();
@@ -544,7 +525,7 @@ final class RequestTunnelController extends AbstractController
             $this->addFlash('error', $error);
         }
         if ([] !== $added) {
-            $this->addFlash('success', 1 === \count($added) ? 'Fichier ajouté : il sera visible après son analyse de sécurité.' : \sprintf('%d fichiers ajoutés : ils seront visibles après leur analyse de sécurité.', \count($added)));
+            $this->addFlash('success', 1 === \count($added) ? 'Fichier ajouté.' : \sprintf('%d fichiers ajoutés.', \count($added)));
         }
 
         return $this->toStep($request, RequestDraftEditor::STEP_PHOTOS);

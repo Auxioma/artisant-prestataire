@@ -52,7 +52,7 @@ final class DocumentsController extends AbstractSignupController
                         throw new SignupRejected('file', SignupRejected::FILE_REJECTED);
                     }
                     $this->commands->dispatch(new UploadDocument($ids->next(), $this->userId(), $slot, $file->getPathname(), $file->getClientOriginalName()));
-                    $this->addFlash('success', 'Justificatif ajouté : il est en cours d’analyse.');
+                    $this->addFlash('success', 'Justificatif ajouté : il sera vérifié par notre équipe.');
 
                     return $this->redirectToRoute('artisan_signup_documents', status: Response::HTTP_SEE_OTHER);
                 }

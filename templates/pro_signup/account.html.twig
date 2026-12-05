@@ -4,10 +4,6 @@
 {% set steps = ['Compte', 'Entreprise', 'Métiers', 'Zone', 'Assurances', 'Justificatifs', 'Profil & récapitulatif'] %}
 
 {% block title %}Inscription professionnelle — TrouveMoi{% endblock %}
-{% block javascripts %}
-    {{ parent() }}
-    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer nonce="{{ csp_nonce('script') }}"></script>
-{% endblock %}
 {% block step_title %}Développez votre activité{% endblock %}
 {% block step_subtitle %}Créez votre compte professionnel : {{ tm_setting_int('credits.free_on_signup') }} devis offerts dès la vérification de votre dossier.{% endblock %}
 
@@ -33,7 +29,6 @@
             {{ form_errors(form.terms) }}
         </div>
         {{ form_widget(form.legalVersions) }}
-        <div class="cf-turnstile" data-controller="captcha" data-sitekey="{{ turnstile_site_key }}" data-action="signup" data-size="flexible" data-language="fr"></div>
         <div class="tm-pro-signup__actions">
             <twig:Button variant="secondary" href="{{ path('identity_register_choice') }}">← Retour</twig:Button>
             <twig:Button type="submit" icon="arrowR">Continuer</twig:Button>

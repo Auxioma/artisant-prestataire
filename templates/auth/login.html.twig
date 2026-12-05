@@ -3,11 +3,6 @@
 
 {% block title %}Se connecter — TrouveMoi{% endblock %}
 
-{% block javascripts %}
-    {{ parent() }}
-    {% if captcha %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer nonce="{{ csp_nonce('script') }}"></script>{% endif %}
-{% endblock %}
-
 {% block body %}
 <div class="tm-auth-page">
     <twig:PageBanner title="Se connecter" subtitle="Accédez à votre espace TrouveMoi en toute sécurité." image="images/auth/a02-banner" />
@@ -64,10 +59,6 @@
                 </div>
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
                 {% if target_path %}<input type="hidden" name="_target_path" value="{{ target_path }}">{% endif %}
-                {% if captcha %}
-                    <p class="tm-body-sm">Plusieurs tentatives ont échoué : merci de confirmer que vous n’êtes pas un robot.</p>
-                    <div class="cf-turnstile" data-controller="captcha" data-sitekey="{{ turnstile_site_key }}" data-action="login" data-size="flexible" data-language="fr"></div>
-                {% endif %}
                 <twig:Button type="submit" icon="logIn" iconPosition="start" block>Se connecter</twig:Button>
             </form>
 

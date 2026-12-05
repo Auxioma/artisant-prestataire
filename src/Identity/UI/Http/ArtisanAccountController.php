@@ -16,8 +16,6 @@ use App\Identity\UI\Form\ArtisanAccountData;
 use App\Identity\UI\Form\ArtisanAccountType;
 use App\Shared\Application\Bus\CommandBus;
 use App\Shared\Application\Bus\QueryBus;
-use App\Shared\Application\Integration\ExternalServiceUnavailable;
-use App\Shared\Application\Security\HumanVerification;
 use App\Shared\Application\Security\IpAnonymizer;
 use App\Shared\Domain\Identifier\IdGenerator;
 use App\Shared\Domain\Time\Clock;
@@ -38,15 +36,12 @@ use Symfony\Component\Security\Core\User\UserProviderInterface;
  */
 final class ArtisanAccountController extends AbstractController
 {
-    private const string TURNSTILE_FIELD = 'cf-turnstile-response';
-
     /** @param UserProviderInterface<\Symfony\Component\Security\Core\User\UserInterface> $users */
     public function __construct(
         private readonly CommandBus $commands,
         private readonly QueryBus $queries,
         private readonly LegalDocuments $legal,
         private readonly PasswordPolicy $passwordPolicy,
-        private readonly HumanVerification $humans,
         private readonly IpAnonymizer $ipAnonymizer,
         private readonly IdGenerator $ids,
         private readonly Clock $clock,
@@ -77,7 +72,7 @@ final class ArtisanAccountController extends AbstractController
         if ($form->isSubmitted()) {
             if (!$this->signupLimiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
                 $form->addError(new FormError('Trop de tentatives d’inscription depuis votre connexion. Réessayez dans une heure.'));
-            } elseif ($form->isValid() && $this->humanVerified($request, $form)) {
+            } elseif ($form->isValid()) {
                 $response = $this->register($request, $data, $form);
                 if (null !== $response) {
                     return $response;
@@ -139,21 +134,6 @@ final class ArtisanAccountController extends AbstractController
         $request->getSession()->set(RegistrationController::SESSION_EMAIL, (string) $data->email);
 
         return $this->redirectToRoute('identity_register_check_email', status: Response::HTTP_SEE_OTHER);
-    }
-
-    /** @param FormInterface<ArtisanAccountData> $form */
-    private function humanVerified(Request $request, FormInterface $form): bool
-    {
-        try {
-            if ($this->humans->verify($request->request->getString(self::TURNSTILE_FIELD), $request->getClientIp(), 'signup')) {
-                return true;
-            }
-            $form->addError(new FormError('La vérification anti-robot a échoué. Merci de réessayer.'));
-        } catch (ExternalServiceUnavailable) {
-            $form->addError(new FormError('Le service de vérification anti-robot est momentanément indisponible. Merci de réessayer dans quelques minutes.'));
-        }
-
-        return false;
     }
 
     /** @return list<LegalDocumentVersion>|null */

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Concurrency;
 
-use App\ArtisanProfile\Application\EventHandler\TrackDocumentScan;
 use App\ArtisanProfile\Application\Signup\ChooseJobs;
 use App\ArtisanProfile\Application\Signup\CompleteDocumentsStep;
 use App\ArtisanProfile\Application\Signup\DeclareCompany;
@@ -19,9 +18,6 @@ use App\Identity\Application\Registration\RegisterArtisanAccount;
 use App\Quote\Application\Editor\SaveQuoteDraft;
 use App\QuoteRequest\Application\Dispatch\DispatchQuoteRequest;
 use App\QuoteRequest\Application\Submission\SubmitQuoteRequest;
-use App\Shared\Application\Storage\ScanQuarantinedFile;
-use App\Shared\Domain\Storage\FileAvailable;
-use App\Shared\Domain\Storage\FileQuarantined;
 use App\Tests\Support\ArtisanDossier;
 use App\Tests\Support\Fake\FakeCompanyRegistry;
 use App\Tests\Support\StorageSamples;
@@ -129,13 +125,5 @@ final class ConcurrencyFixture
     private function upload(string $user, string $slot): void
     {
         $this->dossierDispatch(new UploadDocument((string) Uuid::v7(), $user, $slot, StorageSamples::file(StorageSamples::pdf()), $slot.'.pdf'));
-        $fileId = $this->dossierValue("SELECT d.file_id FROM artisan.document d JOIN artisan.artisan_profile p ON p.id = d.artisan_id WHERE p.user_id = '".$user."' AND d.type = '".$slot."' AND d.status <> 'shredded' ORDER BY d.uploaded_at DESC LIMIT 1");
-        $scan = self::getContainer()->get(ScanQuarantinedFile::class);
-        $track = self::getContainer()->get(TrackDocumentScan::class);
-        $em = self::getContainer()->get(EntityManagerInterface::class);
-        \assert($scan instanceof ScanQuarantinedFile && $track instanceof TrackDocumentScan && $em instanceof EntityManagerInterface);
-        $scan(new FileQuarantined($fileId, 'artisan_document', new \DateTimeImmutable()));
-        $track(new FileAvailable($fileId, 'artisan_document', new \DateTimeImmutable()));
-        $em->flush();
     }
 }

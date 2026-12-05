@@ -110,7 +110,7 @@ final class ProProfileController extends AbstractController
             return $this->redirect($this->generateUrl('pro_profile').'#realisations', Response::HTTP_SEE_OTHER);
         }
 
-        return $this->portfolio($request, 'pro_portfolio', new AddPortfolioPhoto($this->userId(), $id, $file->getPathname(), $file->getClientOriginalName(), $request->request->getString('kind', 'photo')), 'Photo ajoutée : elle apparaîtra sur votre fiche après son analyse de sécurité.');
+        return $this->portfolio($request, 'pro_portfolio', new AddPortfolioPhoto($this->userId(), $id, $file->getPathname(), $file->getClientOriginalName(), $request->request->getString('kind', 'photo')), 'Photo ajoutée.');
     }
 
     #[Route('/photos/{id}/supprimer', name: 'pro_portfolio_photo_delete', requirements: ['id' => self::UUID], methods: ['POST'])]

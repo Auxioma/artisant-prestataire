@@ -10,7 +10,6 @@ use App\QuoteRequest\Domain\Request\Event\QuoteRequestSubmitted;
 use App\QuoteRequest\UI\Http\RequestTunnelController;
 use App\Shared\Infrastructure\Persistence\DbalValue;
 use App\Tests\Support\ArtisanDossier;
-use App\Tests\Support\Fake\AcceptingHumanVerification;
 use App\Tests\Support\StorageSamples;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -92,21 +91,17 @@ final class RequestSubmissionTest extends WebTestCase
             self::assertStringContainsString($expected, $recap);
         }
 
-        $crawler = $this->client->request('POST', '/demande-de-devis/6', ['_token' => $this->token($crawler), 'action' => 'send', 'cf-turnstile-response' => AcceptingHumanVerification::HUMAN]);
+        $crawler = $this->client->request('POST', '/demande-de-devis/6', ['_token' => $this->token($crawler), 'action' => 'send']);
         self::assertResponseStatusCodeSame(422);
         self::assertSame('Cochez cette case pour envoyer votre demande.', trim($crawler->filter('#confirm_error')->text()), 'Figma 5:219 : exactitude confirmée');
-        $crawler = $this->client->request('POST', '/demande-de-devis/6', ['_token' => $this->token($crawler), 'action' => 'send', 'confirm' => '1', 'cf-turnstile-response' => 'robot']);
-        self::assertResponseStatusCodeSame(422);
-        self::assertStringContainsString('vérification anti-robot a échoué', $crawler->filter('.tm-form-alert')->text());
-
-        $this->client->request('POST', '/demande-de-devis/6', ['_token' => $this->token($crawler), 'action' => 'send', 'confirm' => '1', 'cf-turnstile-response' => AcceptingHumanVerification::HUMAN]);
+        $this->client->request('POST', '/demande-de-devis/6', ['_token' => $this->token($crawler), 'action' => 'send', 'confirm' => '1']);
         self::assertResponseRedirects();
         $location = (string) $this->client->getResponse()->headers->get('Location');
         self::assertSame(1, preg_match('~^/demande-de-devis/envoyee/([0-9a-f-]{36})$~', $location, $m));
         $requestId = $m[1];
         $limiter = self::getContainer()->get('limiter.request_submit');
         \assert($limiter instanceof RateLimiterFactory);
-        self::assertSame(4, $limiter->create('u:'.self::CLIENT)->consume(0)->getRemainingTokens(), 'limite par compte ; l’essai refusé par le captcha n’est pas compté');
+        self::assertSame(4, $limiter->create('u:'.self::CLIENT)->consume(0)->getRemainingTokens(), 'limite par compte');
 
         $row = $this->connection->fetchAssociative('SELECT status, client_id, contact_preference, occupant_status, preferred_slots::text AS slots, questionnaire_version, city_insee, postal_code FROM request.quote_request WHERE id = :id', ['id' => $requestId]);
         self::assertSame(['status' => 'open', 'client_id' => self::CLIENT, 'contact_preference' => 'phone_after_acceptance', 'occupant_status' => 'owner', 'slots' => '["morning", "evening"]', 'questionnaire_version' => null, 'city_insee' => '76351', 'postal_code' => '76600'], $row);
@@ -160,7 +155,7 @@ final class RequestSubmissionTest extends WebTestCase
         self::assertStringContainsString('Validez votre adresse e-mail', $crawler->filter('.tm-request__main')->text());
         $this->client->request('POST', '/demande-de-devis/5', ['_token' => $this->token($crawler), 'action' => 'continue', 'contact_preference' => 'messaging_only', 'phone' => '06 12 34 56 78']);
         $crawler = $this->client->followRedirect();
-        $this->client->request('POST', '/demande-de-devis/6', ['_token' => $this->token($crawler), 'action' => 'send', 'confirm' => '1', 'cf-turnstile-response' => AcceptingHumanVerification::HUMAN]);
+        $this->client->request('POST', '/demande-de-devis/6', ['_token' => $this->token($crawler), 'action' => 'send', 'confirm' => '1']);
         self::assertResponseRedirects('/demande-de-devis/6', 303);
         $crawler = $this->client->followRedirect();
         self::assertStringContainsString('Plus qu’une étape : activez votre compte', $crawler->filter('.tm-request__main')->text(), 'RG-040 : envoi différé à la validation de l’e-mail');

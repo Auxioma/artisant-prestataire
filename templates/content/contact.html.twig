@@ -1,14 +1,9 @@
-{#- P16 (Figma 162:2178) — contact : formulaire (motif, coordonnées, n° de demande, message, pièce jointe, consentement, captcha invisible) et coordonnées du support. -#}
+{#- P16 (Figma 162:2178) — contact : formulaire (motif, coordonnées, n° de demande, message, pièce jointe, consentement) et coordonnées du support. -#}
 {% extends 'base.html.twig' %}
 {% block title %}Contactez-nous — TrouveMoi{% endblock %}
 {% set canonical_url = url('content_contact') %}
 {% set meta_description %}Une question, un partenariat, un signalement ? Écrivez à l’équipe TrouveMoi : réponse sous {{ reply_hours }} h ouvrées.{% endset %}
 {% block meta %}
-{% endblock %}
-{% block javascripts %}
-    {{ parent() }}
-    {# Turnstile (cadrage §5.8) : script tiers autorisé par la CSP, nécessaire à la sécurité (exempté de consentement) #}
-    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer nonce="{{ csp_nonce('script') }}"></script>
 {% endblock %}
 {% macro error(errors, field) %}{% if errors[field] is defined %}<p class="tm-field__error" id="{{ field }}_error" role="alert"><twig:Icon name="alert" size="xs" />{{ errors[field] }}</p>{% endif %}{% endmacro %}
 {% import _self as m %}
@@ -79,7 +74,6 @@
                     <span>J’accepte que mes données soient traitées pour répondre à ma demande (<a href="{{ path('identity_legal_document', {slug: 'confidentialite'}) }}">politique de confidentialité</a>). <abbr class="tm-field__required" title="obligatoire">*</abbr></span>
                 </label>
                 {{ m.error(errors, 'consent') }}
-                <div class="cf-turnstile" data-controller="captcha" data-sitekey="{{ turnstile_site_key }}" data-action="contact" data-size="flexible" data-language="fr" data-appearance="interaction-only"></div>
                 <twig:Button type="submit" icon="arrowR">Envoyer le message</twig:Button>
             </form>
         </section>

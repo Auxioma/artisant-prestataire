@@ -58,7 +58,7 @@ final class MediaAdminController extends AbstractController
         } catch (MediaRejected $e) {
             return $this->page([$e->field => $e->getMessage()], $values);
         }
-        $this->addFlash('success', 'Image déposée : ses variantes WebP et AVIF sont générées après l’analyse antivirus.');
+        $this->addFlash('success', 'Image déposée : ses variantes WebP et AVIF sont en cours de génération.');
 
         return $this->redirectToRoute('admin_cms_media', [], Response::HTTP_SEE_OTHER);
     }

@@ -1,7 +1,7 @@
 /*
  * Retour visuel immédiat à l'envoi de tout formulaire : le bouton cliqué passe « en cours » (aria-busy, curseur
  * d'attente, spinner CSS) et un second clic ne renvoie pas le formulaire. Écoute en phase de bouillonnement sur le
- * document : un envoi annulé par un contrôleur (captcha en attente, validation) n'est pas marqué.
+ * document : un envoi annulé par un contrôleur (validation) n'est pas marqué.
  * Remise à zéro au retour arrière (bfcache), à la fin d'un envoi Turbo, et au bout de 15 s par sécurité
  * (téléchargement de fichier : la page ne change pas).
  */

@@ -3,8 +3,6 @@ twig:
     # Balisage des composants Figma pour tous les formulaires (T-109)
     form_themes: ['form/theme.html.twig']
     globals:
-        # Clé publique du widget Turnstile (la clé secrète reste côté serveur, TURNSTILE_SECRET_KEY)
-        turnstile_site_key: '%env(TURNSTILE_SITE_KEY)%'
         # Registre des traceurs (CMP, P17 /cookies) : catégories du bandeau et tableau de la politique de cookies.
         # Toute nouvelle balise doit être déclarée ici avant d'être chargée (chargée seulement après consentement).
         cookie_registry:

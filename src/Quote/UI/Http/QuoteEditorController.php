@@ -253,7 +253,7 @@ final class QuoteEditorController extends AbstractController
             $this->addFlash('error', $error);
         }
         if ([] === $errors) {
-            $this->addFlash('success', '' !== $request->request->getString('remove_document') ? 'Fichier retiré.' : 'Devis joint : analyse antivirus en cours, l’envoi sera possible dans quelques secondes.');
+            $this->addFlash('success', '' !== $request->request->getString('remove_document') ? 'Fichier retiré.' : 'Devis joint.');
         }
 
         return $this->redirectToRoute('pro_quote_new', ['demande' => $requestId] + ($revising ? ['reviser' => 1] : []), Response::HTTP_SEE_OTHER);

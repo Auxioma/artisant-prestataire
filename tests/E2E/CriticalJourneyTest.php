@@ -10,7 +10,6 @@ use App\Identity\Application\Command\RegisterUser;
 use App\Shared\Infrastructure\Messenger\OutboxRelay;
 use App\Shared\Infrastructure\Persistence\DbalValue;
 use App\Tests\Support\ArtisanDossier;
-use App\Tests\Support\Fake\AcceptingHumanVerification;
 use App\Tests\Support\StorageSamples;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -81,7 +80,7 @@ final class CriticalJourneyTest extends WebTestCase
         $this->client->request('POST', '/demande-de-devis/3', ['_token' => $this->token($page), 'action' => 'continue']);
         $this->client->request('POST', '/demande-de-devis/4', ['_token' => $this->token($page), 'action' => 'continue', 'address' => '12 rue fictive', 'timing' => 'week', 'occupant_status' => 'owner']);
         $this->client->request('POST', '/demande-de-devis/5', ['_token' => $this->token($page), 'action' => 'continue', 'contact_preference' => 'messaging_only', 'phone' => '06 12 34 56 78']);
-        $this->client->request('POST', '/demande-de-devis/6', ['_token' => $this->token($page), 'action' => 'send', 'confirm' => '1', 'cf-turnstile-response' => AcceptingHumanVerification::HUMAN]);
+        $this->client->request('POST', '/demande-de-devis/6', ['_token' => $this->token($page), 'action' => 'send', 'confirm' => '1']);
         self::assertResponseRedirects();
         self::assertSame(1, preg_match('~^/demande-de-devis/envoyee/([0-9a-f-]{36})$~', (string) $this->client->getResponse()->headers->get('Location'), $m));
         $requestId = $m[1];

@@ -12,7 +12,6 @@ use App\QuoteRequest\Application\Submission\SubmitQuoteRequest;
 use App\Shared\Domain\Event\Integration\AccountEmailVerified;
 use App\Shared\Infrastructure\Persistence\DbalValue;
 use App\Tests\Support\ArtisanDossier;
-use App\Tests\Support\Fake\AcceptingHumanVerification;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -54,7 +53,7 @@ final class TunnelAccountTest extends WebTestCase
         self::assertCount(1, $crawler->filter('#email_error'));
 
         $form = ['_token' => $this->token($crawler), 'action' => 'continue', 'contact_preference' => 'messaging_only', 'first_name' => 'Camille', 'last_name' => 'Tunnel',
-            'email' => 'camille.nouvelle@exemple.test', 'phone' => '06 12 34 56 78', 'password' => 'court', 'terms' => '1', 'cf-turnstile-response' => AcceptingHumanVerification::HUMAN];
+            'email' => 'camille.nouvelle@exemple.test', 'phone' => '06 12 34 56 78', 'password' => 'court', 'terms' => '1'];
         $crawler = $this->client->request('POST', '/demande-de-devis/5', $form);
         self::assertResponseStatusCodeSame(422);
         self::assertStringContainsString('au moins 12 caractères', $crawler->filter('#password_error')->text());
@@ -67,7 +66,7 @@ final class TunnelAccountTest extends WebTestCase
         self::assertSame($userId, DbalValue::string($this->connection->fetchOne('SELECT pending_user_id FROM request.request_draft')));
 
         $crawler = $this->client->followRedirect();
-        $this->client->request('POST', '/demande-de-devis/6', ['_token' => $this->token($crawler), 'action' => 'send', 'confirm' => '1', 'cf-turnstile-response' => AcceptingHumanVerification::HUMAN]);
+        $this->client->request('POST', '/demande-de-devis/6', ['_token' => $this->token($crawler), 'action' => 'send', 'confirm' => '1']);
         self::assertResponseRedirects('/demande-de-devis/6', 303);
         $crawler = $this->client->followRedirect();
         self::assertStringContainsString('Plus qu’une étape : activez votre compte', $crawler->filter('.tm-request__main')->text());
@@ -97,7 +96,7 @@ final class TunnelAccountTest extends WebTestCase
         $this->dossierDispatch(new RegisterUser('0190f5e4-0000-7000-8000-0000000f2001', 'deja.inscrit@exemple.test', self::PASSWORD, 'client', 'Déjà', 'Inscrit'));
         $crawler = $this->walkToContact();
         $this->client->request('POST', '/demande-de-devis/5', ['_token' => $this->token($crawler), 'action' => 'continue', 'contact_preference' => 'messaging_only', 'first_name' => 'Autre', 'last_name' => 'Personne',
-            'email' => 'deja.inscrit@exemple.test', 'phone' => '06 12 34 56 78', 'password' => 'une toute autre phrase secrète', 'terms' => '1', 'cf-turnstile-response' => AcceptingHumanVerification::HUMAN]);
+            'email' => 'deja.inscrit@exemple.test', 'phone' => '06 12 34 56 78', 'password' => 'une toute autre phrase secrète', 'terms' => '1']);
         self::assertResponseRedirects('/demande-de-devis/6', 303, 'anti-énumération (A02) : même issue qu’une adresse nouvelle');
         self::assertSame(1, DbalValue::int($this->connection->fetchOne("SELECT count(*) FROM identity.user_account WHERE email = 'deja.inscrit@exemple.test'")), 'aucun compte créé');
         self::assertSame(1, DbalValue::int($this->connection->fetchOne("SELECT count(*) FROM shared.outbox_message WHERE message_type LIKE '%RegistrationAttemptedOnExistingAccount'")), 'titulaire prévenu (I-01)');
@@ -107,13 +106,13 @@ final class TunnelAccountTest extends WebTestCase
     {
         $crawler = $this->walkToContact();
         $this->client->request('POST', '/demande-de-devis/5', ['_token' => $this->token($crawler), 'action' => 'magic', 'contact_preference' => 'messaging_only', 'first_name' => 'Dominique', 'last_name' => 'Plus-Tard',
-            'email' => 'plus.tard@exemple.test', 'phone' => '06 11 22 33 44', 'terms' => '1', 'cf-turnstile-response' => AcceptingHumanVerification::HUMAN]);
+            'email' => 'plus.tard@exemple.test', 'phone' => '06 11 22 33 44', 'terms' => '1']);
         self::assertResponseRedirects('/demande-de-devis/6', 303, 'aucun mot de passe exigé (Figma 5:162 « Créer mon compte plus tard »)');
         $userId = DbalValue::string($this->connection->fetchOne("SELECT id FROM identity.user_account WHERE email = 'plus.tard@exemple.test'"));
         self::assertTrue((bool) $this->connection->fetchOne('SELECT passwordless FROM identity.user_account WHERE id = :id', ['id' => $userId]));
 
         $crawler = $this->client->followRedirect();
-        $this->client->request('POST', '/demande-de-devis/6', ['_token' => $this->token($crawler), 'action' => 'send', 'confirm' => '1', 'cf-turnstile-response' => AcceptingHumanVerification::HUMAN]);
+        $this->client->request('POST', '/demande-de-devis/6', ['_token' => $this->token($crawler), 'action' => 'send', 'confirm' => '1']);
         $sender = self::getContainer()->get(SendEmailVerificationOnRegistration::class);
         \assert($sender instanceof SendEmailVerificationOnRegistration);
         $sender(new UserRegistered($userId, 'client', new \DateTimeImmutable(), SendEmailVerificationOnRegistration::REQUEST));
@@ -143,9 +142,9 @@ final class TunnelAccountTest extends WebTestCase
 
         $crawler = $this->walkToContact();
         $this->client->request('POST', '/demande-de-devis/5', ['_token' => $this->token($crawler), 'action' => 'magic', 'contact_preference' => 'messaging_only', 'first_name' => 'Alix', 'last_name' => 'Doublon',
-            'email' => 'alix.doublon@exemple.test', 'phone' => '06 11 22 33 55', 'terms' => '1', 'cf-turnstile-response' => AcceptingHumanVerification::HUMAN]);
+            'email' => 'alix.doublon@exemple.test', 'phone' => '06 11 22 33 55', 'terms' => '1']);
         $crawler = $this->client->followRedirect();
-        $this->client->request('POST', '/demande-de-devis/6', ['_token' => $this->token($crawler), 'action' => 'send', 'confirm' => '1', 'cf-turnstile-response' => AcceptingHumanVerification::HUMAN]);
+        $this->client->request('POST', '/demande-de-devis/6', ['_token' => $this->token($crawler), 'action' => 'send', 'confirm' => '1']);
         $userId = DbalValue::string($this->connection->fetchOne("SELECT id FROM identity.user_account WHERE email = 'alix.doublon@exemple.test'"));
         $this->connection->executeStatement("UPDATE identity.user_account SET status = 'active', email_verified_at = date_trunc('second', now()) WHERE id = :id", ['id' => $userId]);
 

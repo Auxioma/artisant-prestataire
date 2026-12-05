@@ -6,8 +6,6 @@ namespace App\Tests\Functional\QuoteRequest;
 
 use App\Catalog\Application\Questionnaire\ImportQuestionnaires;
 use App\QuoteRequest\UI\Http\RequestTunnelController;
-use App\Shared\Application\Storage\ScanQuarantinedFile;
-use App\Shared\Domain\Storage\FileQuarantined;
 use App\Shared\Infrastructure\Persistence\DbalValue;
 use App\Tests\Support\ArtisanDossier;
 use App\Tests\Support\Fake\SwitchableObjectStorage;
@@ -142,8 +140,8 @@ final class RequestTunnelTest extends WebTestCase
         ]]);
         $crawler = $this->client->followRedirect();
         self::assertStringContainsString('« faux.png » : Ce fichier n’est pas accepté', $crawler->filter('.tm-toasts')->text());
-        self::assertSelectorTextContains('.tm-request-file', 'Analyse de sécurité');
-        self::assertNull($crawler->filter('.tm-request-file__preview')->attr('href'), 'pas de lien vers une photo encore en analyse (404)');
+        self::assertSelectorTextContains('.tm-request-file', 'Ajoutée');
+        self::assertNotNull($crawler->filter('.tm-request-file__preview')->attr('href'), 'photo disponible aussitôt : lien vers la photo entière');
 
         // Envoi avec progression (JavaScript) : refus renvoyés en JSON, pour être affichés au visiteur.
         $crawler = $this->client->request('GET', '/demande-de-devis/3');
@@ -158,11 +156,8 @@ final class RequestTunnelTest extends WebTestCase
         self::assertResponseStatusCodeSame(413, 'au-delà de post_max_size, PHP vide la requête : « trop lourd », pas un refus de jeton');
 
         $fileId = DbalValue::string($this->connection->fetchOne('SELECT file_id FROM request.draft_attachment'));
-        $scan = self::getContainer()->get(ScanQuarantinedFile::class);
-        \assert($scan instanceof ScanQuarantinedFile);
-        $scan(new FileQuarantined($fileId, 'request_photo', new \DateTimeImmutable()));
         $crawler = $this->client->request('GET', '/demande-de-devis/3');
-        self::assertNotNull($crawler->filter('.tm-request-file__preview')->attr('href'), 'photo analysée : lien vers la photo entière');
+        self::assertNotNull($crawler->filter('.tm-request-file__preview')->attr('href'), 'lien vers la photo entière');
         $this->client->request('GET', (string) $crawler->filter('.tm-request-file img')->attr('src'));
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('no-store', (string) $this->client->getResponse()->headers->get('Cache-Control'), 'aperçu jamais mis en cache');

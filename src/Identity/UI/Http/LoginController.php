@@ -36,7 +36,7 @@ final class LoginController extends AbstractController
         $error = $this->authentication->getLastAuthenticationError();
         $message = match (true) {
             null === $error => null,
-            // Messages choisis par l'application (blocage RG-045, captcha, compte inaccessible après mot de passe correct)
+            // Messages choisis par l'application (blocage RG-045, compte inaccessible après mot de passe correct)
             $error instanceof CustomUserMessageAuthenticationException, $error instanceof CustomUserMessageAccountStatusException => $error->getMessageKey(),
             default => self::GENERIC_ERROR,
         };
@@ -45,7 +45,6 @@ final class LoginController extends AbstractController
         return $this->render('auth/login.html.twig', [
             'last_username' => $lastUsername,
             'error' => $message,
-            'captcha' => $this->protection->captchaRequired($lastUsername, $request->getClientIp()),
             'target_path' => $this->protection->safeTargetPath($request->query->getString('redirect') ?: null),
         ], new Response(status: null === $error ? Response::HTTP_OK : Response::HTTP_UNPROCESSABLE_ENTITY));
     }

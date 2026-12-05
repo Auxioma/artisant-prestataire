@@ -10,13 +10,12 @@ use App\Identity\Application\Legal\PublishLegalDocument;
 use App\Identity\Domain\User\Event\RegistrationAttemptedOnExistingAccount;
 use App\Shared\Application\Bus\CommandBus;
 use App\Shared\Infrastructure\Persistence\DbalValue;
-use App\Tests\Support\Fake\AcceptingHumanVerification;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
-/** A01 / A02 de bout en bout : affichage, validation serveur, anti-énumération, captcha, preuves légales. */
+/** A01 / A02 de bout en bout : affichage, validation serveur, anti-énumération, preuves légales. */
 final class ClientRegistrationTest extends WebTestCase
 {
     private const string URL = '/inscription/client';
@@ -25,15 +24,8 @@ final class ClientRegistrationTest extends WebTestCase
 
     protected function setUp(): void
     {
-        AcceptingHumanVerification::$down = false;
         $this->client = self::createClient();
         $this->client->disableReboot(); // une seule transaction DAMA pour la préparation et les requêtes
-    }
-
-    protected function tearDown(): void
-    {
-        AcceptingHumanVerification::$down = false;
-        parent::tearDown();
     }
 
     private function prepare(bool $legal = true): void
@@ -54,7 +46,7 @@ final class ClientRegistrationTest extends WebTestCase
     /**
      * @param array<string, mixed> $override
      */
-    private function submit(array $override = [], string $captcha = AcceptingHumanVerification::HUMAN, ?\Closure $beforePost = null): void
+    private function submit(array $override = [], ?\Closure $beforePost = null): void
     {
         $crawler = $this->client->request('GET', self::URL);
         if (null !== $beforePost) {
@@ -73,7 +65,7 @@ final class ClientRegistrationTest extends WebTestCase
             'legalVersions' => $crawler->filter('#client_registration_legalVersions')->attr('value'),
             '_token' => $crawler->filter('#client_registration__token')->attr('value'),
         ];
-        $this->client->request('POST', self::URL, ['client_registration' => array_filter($override + $fields, static fn ($v): bool => null !== $v), 'cf-turnstile-response' => $captcha]);
+        $this->client->request('POST', self::URL, ['client_registration' => array_filter($override + $fields, static fn ($v): bool => null !== $v)]);
     }
 
     private function rows(string $sql): int
@@ -167,18 +159,15 @@ final class ClientRegistrationTest extends WebTestCase
         self::assertSame(1, $this->rows("SELECT count(*) FROM identity.client_profile WHERE type = 'professionnel' AND company_name = 'Plomberie Fictive' AND siret = '90000003500015' AND NOT siret_verified"));
     }
 
-    public function testCaptchaFailureAndOutageBlockRegistration(): void
+    public function testRegistrationAsksForNoCaptcha(): void
     {
         $this->prepare();
-        $this->submit(captcha: 'jeton-robot');
-        self::assertResponseStatusCodeSame(422);
-        self::assertSelectorTextContains('.tm-signup__fields', 'La vérification anti-robot a échoué');
+        $crawler = $this->client->request('GET', self::URL);
+        self::assertCount(0, $crawler->filter('.cf-turnstile, [data-controller="captcha"]'));
 
-        AcceptingHumanVerification::$down = true;
         $this->submit();
-        self::assertResponseStatusCodeSame(422);
-        self::assertSelectorTextContains('.tm-signup__fields', 'momentanément indisponible');
-        self::assertSame(0, $this->rows('SELECT count(*) FROM identity.user_account'));
+        self::assertResponseRedirects();
+        self::assertSame(1, $this->rows('SELECT count(*) FROM identity.user_account'));
     }
 
     public function testSignupIsRateLimitedPerIp(): void

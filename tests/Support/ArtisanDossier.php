@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
-use App\ArtisanProfile\Application\EventHandler\TrackDocumentScan;
 use App\ArtisanProfile\Application\Signup\ChooseJobs;
 use App\ArtisanProfile\Application\Signup\CompleteDocumentsStep;
 use App\ArtisanProfile\Application\Signup\DeclareCompany;
@@ -20,13 +19,9 @@ use App\Identity\Application\Legal\PublishLegalDocument;
 use App\Identity\Application\Registration\RegisterArtisanAccount;
 use App\Shared\Application\Bus\Command;
 use App\Shared\Application\Bus\CommandBus;
-use App\Shared\Application\Storage\ScanQuarantinedFile;
-use App\Shared\Domain\Storage\FileAvailable;
-use App\Shared\Domain\Storage\FileQuarantined;
 use App\Shared\Infrastructure\Persistence\DbalValue;
 use App\Tests\Support\Fake\FakeCompanyRegistry;
 use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -86,18 +81,11 @@ trait ArtisanDossier
         return $this->dossierValue('SELECT id FROM artisan.artisan_profile');
     }
 
-    /** Dépose et fait analyser une pièce ; renvoie l'id du justificatif. */
+    /** Dépose une pièce ; renvoie l'id du justificatif. */
     private function uploadPiece(string $slot): string
     {
         $this->dossierDispatch(new UploadDocument((string) Uuid::v7(), self::DOSSIER_USER, $slot, StorageSamples::file(StorageSamples::pdf()), $slot.'.pdf'));
         $fileId = $this->dossierValue("SELECT file_id FROM artisan.document WHERE type = '".$slot."' AND status <> 'shredded' ORDER BY uploaded_at DESC LIMIT 1");
-        $scan = self::getContainer()->get(ScanQuarantinedFile::class);
-        $track = self::getContainer()->get(TrackDocumentScan::class);
-        $em = self::getContainer()->get(EntityManagerInterface::class);
-        \assert($scan instanceof ScanQuarantinedFile && $track instanceof TrackDocumentScan && $em instanceof EntityManagerInterface);
-        $scan(new FileQuarantined($fileId, 'artisan_document', new \DateTimeImmutable()));
-        $track(new FileAvailable($fileId, 'artisan_document', new \DateTimeImmutable()));
-        $em->flush();
 
         return $this->dossierValue("SELECT id FROM artisan.document WHERE file_id = '".$fileId."'");
     }

@@ -14,8 +14,6 @@ use App\Identity\Domain\Legal\LegalDocumentType;
 use App\Identity\UI\Form\ClientRegistrationData;
 use App\Identity\UI\Form\ClientRegistrationType;
 use App\Shared\Application\Bus\CommandBus;
-use App\Shared\Application\Integration\ExternalServiceUnavailable;
-use App\Shared\Application\Security\HumanVerification;
 use App\Shared\Application\Security\IpAnonymizer;
 use App\Shared\Domain\Identifier\IdGenerator;
 use App\Shared\Domain\Time\Clock;
@@ -33,14 +31,11 @@ final class RegistrationController extends AbstractController
 {
     public const string SESSION_EMAIL = 'identity.signup_email';
     private const string SESSION_TRACKED = 'identity.signup_track';
-    private const string TURNSTILE_FIELD = 'cf-turnstile-response';
-    private const string CAPTCHA_ACTION = 'signup';
 
     public function __construct(
         private readonly CommandBus $commands,
         private readonly LegalDocuments $legal,
         private readonly PasswordPolicy $passwordPolicy,
-        private readonly HumanVerification $humans,
         private readonly IpAnonymizer $ipAnonymizer,
         private readonly IdGenerator $ids,
         private readonly Clock $clock,
@@ -72,7 +67,7 @@ final class RegistrationController extends AbstractController
             $limit = $this->signupLimiter->create($request->getClientIp() ?? 'unknown')->consume();
             if (!$limit->isAccepted()) {
                 $form->addError(new FormError('Trop de tentatives d’inscription depuis votre connexion. Réessayez dans une heure.'));
-            } elseif ($form->isValid() && $this->humanVerified($request, $form)) {
+            } elseif ($form->isValid()) {
                 $response = $this->register($request, $data, $form);
                 if (null !== $response) {
                     return $response;
@@ -153,25 +148,6 @@ final class RegistrationController extends AbstractController
             default => ['terms', 'Nos conditions viennent d’être mises à jour : relisez-les puis acceptez-les à nouveau.'],
         };
         $form->get($field)->addError(new FormError($message));
-    }
-
-    /**
-     * Turnstile (cadrage §5.8). Indisponible : inscription refusée pour l'instant (P-39, refus par défaut à l'inscription).
-     *
-     * @param FormInterface<ClientRegistrationData> $form
-     */
-    private function humanVerified(Request $request, FormInterface $form): bool
-    {
-        try {
-            if ($this->humans->verify($request->request->getString(self::TURNSTILE_FIELD), $request->getClientIp(), self::CAPTCHA_ACTION)) {
-                return true;
-            }
-            $form->addError(new FormError('La vérification anti-robot a échoué. Merci de réessayer.'));
-        } catch (ExternalServiceUnavailable) {
-            $form->addError(new FormError('Le service de vérification anti-robot est momentanément indisponible. Merci de réessayer dans quelques minutes.'));
-        }
-
-        return false;
     }
 
     /** @return list<LegalDocumentVersion>|null */

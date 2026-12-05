@@ -3,11 +3,6 @@
 
 {% block title %}Créer mon compte client — TrouveMoi{% endblock %}
 
-{% block javascripts %}
-    {{ parent() }}
-    {# Turnstile (cadrage §5.8) : script tiers autorisé par la CSP, nécessaire à la sécurité (exempté de consentement) #}
-    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer nonce="{{ csp_nonce('script') }}"></script>
-{% endblock %}
 
 {% block body %}
 <div class="tm-auth-page">
@@ -87,8 +82,6 @@
                 </div>
                 {{ form_row(form.newsletter) }}
                 {{ form_widget(form.legalVersions) }}
-
-                <div class="cf-turnstile" data-controller="captcha" data-sitekey="{{ turnstile_site_key }}" data-action="signup" data-size="flexible" data-language="fr"></div>
 
                 <twig:Button type="submit" variant="search" icon="userPlus" iconPosition="start" block>Créer mon compte</twig:Button>
             {{ form_end(form) }}

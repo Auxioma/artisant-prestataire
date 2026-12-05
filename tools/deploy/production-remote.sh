@@ -46,6 +46,8 @@ for doc in cgu:cgu cgv:cgv cgv_pro:cgv-professionnels privacy:politique-de-confi
 done
 # Stockage privé des fichiers (photos de demande, documents) sur le disque : dossiers créés et écriture vérifiée.
 console app:storage:setup || echo "::warning::stockage des fichiers non inscriptible (STORAGE_DIR) : l'envoi de photos et de documents ne fonctionnera pas"
+# Fichiers déposés du temps de l'antivirus et restés « en analyse » : rendus disponibles (sans effet s'il n'y en a pas).
+console app:storage:release-quarantine || echo "::warning::certains fichiers restés en quarantaine n'ont pas pu être libérés"
 console app:search:reindex || echo "::warning::réindexation de la recherche impossible (Meilisearch ?) : repli PostgreSQL"
 console messenger:stop-workers   # les workers redémarrent sur le nouveau code (superviseur)
 if [ -n "${DEPLOY_RESTART:-}" ]; then bash -c "$DEPLOY_RESTART"; fi
