@@ -23,7 +23,6 @@ use App\Shared\Application\Storage\StoredFileNotFound;
 use App\Shared\Domain\Identifier\IdGenerator;
 use App\Shared\UI\Http\RequestValue;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Request;
@@ -31,7 +30,6 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 /**
  * C04 / PR07 — messagerie commune aux deux espaces (mêmes composants) ; l'espace (client ou pro) fixe le gabarit et
@@ -50,10 +48,6 @@ abstract class MessagesController extends AbstractController
         protected readonly ConversationReader $reader,
         protected readonly MessagingDirectory $directory,
         protected readonly FileReader $files,
-        #[Target('message_user.limiter')]
-        private readonly RateLimiterFactoryInterface $userLimiter,
-        #[Target('message_thread.limiter')]
-        private readonly RateLimiterFactoryInterface $threadLimiter,
     ) {
     }
 
@@ -113,7 +107,7 @@ abstract class MessagesController extends AbstractController
     {
         $userId = $this->userId();
         try {
-            $this->guard($request, $userId, $conversationId);
+            $this->guard($request);
             $file = $request->files->get('piece');
             if ($file instanceof UploadedFile && !$file->isValid()) {
                 throw new MessagingRuleViolation('La pièce jointe n’a pas pu être reçue : vérifiez son poids et réessayez.');
@@ -166,7 +160,7 @@ abstract class MessagesController extends AbstractController
         $error = null;
         if ($request->isMethod('POST')) {
             try {
-                $this->guard($request, $userId, 'nouveau');
+                $this->guard($request);
                 $this->commands->dispatch(new StartConversation($userId, $this->ids->next(), $this->ids->next(), $requestId, $artisanId, $request->request->getString('message')));
                 $id = $this->reader->idFor($userId, $requestId, $artisanId) ?? throw new NotFoundHttpException();
 
@@ -217,13 +211,10 @@ abstract class MessagesController extends AbstractController
         return $this->user->id() ?? throw new AccessDeniedHttpException();
     }
 
-    private function guard(Request $request, string $userId, string $thread): void
+    private function guard(Request $request): void
     {
         if (!$this->isCsrfTokenValid(self::CSRF, $request->request->getString('_token'))) {
             throw new AccessDeniedHttpException();
-        }
-        if (!$this->userLimiter->create($userId)->consume()->isAccepted() || !$this->threadLimiter->create($userId.'|'.$thread)->consume()->isAccepted()) {
-            throw new MessagingRuleViolation('Vous envoyez beaucoup de messages : patientez un instant avant de réessayer.');
         }
     }
 }

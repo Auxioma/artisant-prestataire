@@ -13,7 +13,6 @@ use App\Shared\Infrastructure\Persistence\DbalValue;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
-use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 /** A01 / A02 de bout en bout : affichage, validation serveur, anti-énumération, preuves légales. */
 final class ClientRegistrationTest extends WebTestCase
@@ -170,19 +169,18 @@ final class ClientRegistrationTest extends WebTestCase
         self::assertSame(1, $this->rows('SELECT count(*) FROM identity.user_account'));
     }
 
-    public function testSignupIsRateLimitedPerIp(): void
+    public function testRepeatedAttemptsAreNeverThrottled(): void
     {
         $this->prepare();
-        // Pool du limiteur en mémoire, vidé à chaque requête : quota épuisé entre l'affichage et l'envoi.
-        $this->submit(beforePost: static function (): void {
-            $limiter = self::getContainer()->get('limiter.signup');
-            \assert($limiter instanceof RateLimiterFactoryInterface);
-            self::assertTrue($limiter->create('127.0.0.1')->consume(5)->isAccepted());
-        });
+        for ($i = 0; $i < 8; ++$i) {
+            $this->submit(['terms' => null]); // champ obligatoire manquant : refus, sans limite d'essais
+            self::assertResponseStatusCodeSame(422);
+            self::assertSelectorTextNotContains('.tm-signup__fields', 'Trop de tentatives');
+        }
 
-        self::assertResponseStatusCodeSame(422);
-        self::assertSelectorTextContains('.tm-signup__fields', 'Trop de tentatives');
-        self::assertSame(0, $this->rows('SELECT count(*) FROM identity.user_account'));
+        $this->submit();
+        self::assertResponseRedirects();
+        self::assertSame(1, $this->rows('SELECT count(*) FROM identity.user_account'));
     }
 
     public function testLegalPagesShowTheCurrentVersion(): void

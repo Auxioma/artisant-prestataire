@@ -11,11 +11,9 @@ use App\Catalog\Application\Geo\Query\CommuneSummary;
 use App\Catalog\Application\Geo\Query\LocateAddress;
 use App\Shared\Application\Bus\QueryBus;
 use App\Shared\Application\Integration\ExternalServiceUnavailable;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
@@ -33,17 +31,12 @@ final readonly class NearestCommuneController
 
     public function __construct(
         private QueryBus $queries,
-        #[Autowire(service: 'limiter.autocomplete')]
-        private RateLimiterFactoryInterface $limiter,
     ) {
     }
 
     #[Route('/api/commune-proche', name: 'search_nearest_commune', methods: ['GET'])]
     public function __invoke(Request $request): Response
     {
-        if (!$this->limiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
-            return new JsonResponse(['error' => 'Trop de requêtes.'], Response::HTTP_TOO_MANY_REQUESTS);
-        }
         $lat = $request->query->get('lat');
         $lng = $request->query->get('lng');
         if (!is_numeric($lat) || !is_numeric($lng) || (float) $lat < self::LAT_MIN || (float) $lat > self::LAT_MAX || (float) $lng < self::LNG_MIN || (float) $lng > self::LNG_MAX) {

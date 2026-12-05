@@ -20,7 +20,7 @@
                 </div>
             {% endif %}
             <p class="tm-body-sm">Support, partenariats, presse ou signalement : nous vous répondons sous {{ reply_hours }} h ouvrées. Les champs marqués * sont obligatoires.</p>
-            {% if errors._form is defined or errors._limit is defined %}<p class="tm-field__error" role="alert"><twig:Icon name="alert" size="xs" />{{ errors._form ?? errors._limit }}</p>{% endif %}
+            {% if errors._form is defined %}<p class="tm-field__error" role="alert"><twig:Icon name="alert" size="xs" />{{ errors._form }}</p>{% endif %}
 
             <form method="post" action="{{ path('content_contact') }}" enctype="multipart/form-data" novalidate data-turbo="false">
                 <input type="hidden" name="_token" value="{{ csrf_token('submit') }}">

@@ -68,7 +68,6 @@ use App\Shared\Domain\Identifier\IdGenerator;
 use App\Shared\UI\Http\RequestValue;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -77,8 +76,6 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\RateLimiter\RateLimit;
-use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
@@ -111,10 +108,6 @@ final class RequestTunnelController extends AbstractController
         private readonly SettingsProvider $settings,
         private readonly IdGenerator $ids,
         private readonly IpAnonymizer $ipAnonymizer,
-        #[Autowire(service: 'limiter.request_submit')]
-        private readonly RateLimiterFactory $submitLimiter,
-        #[Autowire(service: 'limiter.signup')]
-        private readonly RateLimiterFactory $signupLimiter,
         private readonly LoggerInterface $logger,
     ) {
     }
@@ -244,7 +237,7 @@ final class RequestTunnelController extends AbstractController
     }
 
     /**
-     * P11.7 — envoi : compte client à l'e-mail vérifié (RG-040), limite d'envoi, puis demande créée
+     * P11.7 — envoi : compte client à l'e-mail vérifié (RG-040), puis demande créée
      * depuis le brouillon. En cas d'échec, le brouillon est conservé et l'erreur affichée sur le récapitulatif.
      */
     private function submit(Request $request, DraftOwner $owner): Response
@@ -254,8 +247,7 @@ final class RequestTunnelController extends AbstractController
         $error = match (true) {
             null === $owner->userId && !$awaitingActivation => 'Créez votre compte ou connectez-vous (étape « Coordonnées ») pour envoyer votre demande : votre brouillon est conservé.',
             !$request->request->getBoolean('confirm') => self::CONFIRM_MESSAGE,
-            // Limite par compte quand il existe : sur mobile, l'adresse IP est partagée par de nombreux abonnés.
-            default => self::limitError($this->submitLimiter->create(null !== $owner->userId ? 'u:'.$owner->userId : ($request->getClientIp() ?? 'unknown'))->consume(), 'Vous avez déjà envoyé plusieurs demandes'),
+            default => null,
         };
         if (null !== $error) {
             return $this->page($request, $owner, RequestDraftEditor::STEP_RECAP, new DraftRejected($error, self::CONFIRM_MESSAGE === $error ? ['confirm' => 'Cochez cette case pour envoyer votre demande.'] : []), $request->request->all());
@@ -277,20 +269,9 @@ final class RequestTunnelController extends AbstractController
         return $this->redirectToRoute('request_sent', ['id' => $requestId], Response::HTTP_SEE_OTHER);
     }
 
-    /** Refus d'une limite d'envoi avec le délai réel (« dans 12 minutes ») plutôt qu'une heure forfaitaire. */
-    private static function limitError(RateLimit $limit, string $reason): ?string
-    {
-        if ($limit->isAccepted()) {
-            return null;
-        }
-        $minutes = max(1, (int) ceil(($limit->getRetryAfter()->getTimestamp() - time()) / 60));
-
-        return \sprintf('%s : merci de réessayer dans %d minute%s.', $reason, $minutes, $minutes > 1 ? 's' : '');
-    }
-
     /**
      * P11.6 (Figma 5:162) — compte créé dans le tunnel (A02 : CGU, mot de passe — ou aucun avec « Créer mon compte plus
-     * tard », lien magique —, téléphone ; limite). Même issue
+     * tard », lien magique —, téléphone). Même issue
      * que l'adresse soit nouvelle ou déjà inscrite (anti-énumération) : l'identifiant réservé est noté sur le brouillon,
      * la demande partira à l'activation (E-11).
      */
@@ -312,10 +293,6 @@ final class RequestTunnelController extends AbstractController
         }
         if ([] !== $errors) {
             throw new DraftRejected('Certaines informations sont manquantes.', $errors);
-        }
-        $limit = self::limitError($this->signupLimiter->create($request->getClientIp() ?? 'unknown')->consume(), 'Trop de tentatives d’inscription depuis votre connexion');
-        if (null !== $limit) {
-            throw new DraftRejected($limit);
         }
         $postalCode = $draft->address['postal_code'] ?? throw new DraftRejected('Indiquez d’abord le lieu de l’intervention.');
         $userId = $this->ids->next();
@@ -364,11 +341,11 @@ final class RequestTunnelController extends AbstractController
     }
 
     /**
-     * P11.4 — dépôt de photos ou de PDF (plusieurs fichiers à la fois), limité par IP. Avec JavaScript (Accept: JSON),
+     * P11.4 — dépôt de photos ou de PDF (plusieurs fichiers à la fois). Avec JavaScript (Accept: JSON),
      * fichier par fichier : la réponse décrit les fichiers ajoutés (vignette, retrait) et les refus, sans rechargement.
      */
     #[Route('/fichiers', name: 'request_upload', methods: ['POST'], priority: 10)]
-    public function upload(Request $request, #[Autowire(service: 'limiter.request_upload')] RateLimiterFactory $limiter): Response
+    public function upload(Request $request): Response
     {
         $json = 'json' === $request->getPreferredFormat();
         // Au-delà de post_max_size, PHP vide toute la requête (jeton compris) : on le dit, plutôt qu'un refus de jeton.
@@ -401,10 +378,6 @@ final class RequestTunnelController extends AbstractController
                     ? \sprintf('« %s » : fichier trop lourd (%d Mo maximum).', $name, $this->maxUploadMb())
                     : \sprintf('« %s » : envoi interrompu, réessayez.', $name);
                 continue;
-            }
-            if (!$limiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
-                $errors[] = \sprintf('« %s » : trop de fichiers envoyés depuis votre connexion, réessayez dans une heure.', $name);
-                break;
             }
             try {
                 $this->commands->dispatch(new AddDraftAttachment($owner, $draft->id, $file->getPathname(), $file->getClientOriginalName(), $replaces));

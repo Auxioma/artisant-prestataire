@@ -9,11 +9,9 @@ use App\Catalog\Application\Geo\Query\SuggestAddresses;
 use App\Shared\Application\Bus\QueryBus;
 use App\Shared\Application\Integration\ExternalServiceUnavailable;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
@@ -27,14 +25,11 @@ final class AddressSuggestController extends AbstractController
     private const int MIN_LENGTH = 3;
 
     #[Route('/api/adresses', name: 'catalog_address_suggest', methods: ['GET'])]
-    public function suggest(Request $request, QueryBus $queries, #[Autowire(service: 'limiter.autocomplete')] RateLimiterFactory $limiter): JsonResponse
+    public function suggest(Request $request, QueryBus $queries): JsonResponse
     {
         $q = trim($request->query->getString('q'));
         if (mb_strlen($q) < self::MIN_LENGTH) {
             return $this->noStore(new JsonResponse(['items' => []]));
-        }
-        if (!$limiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
-            return $this->noStore(new JsonResponse(['items' => [], 'error' => 'rate_limited'], Response::HTTP_TOO_MANY_REQUESTS));
         }
         try {
             $insee = $request->query->getString('insee');

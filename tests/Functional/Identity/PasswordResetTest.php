@@ -116,14 +116,14 @@ final class PasswordResetTest extends WebTestCase
         self::assertResponseStatusCodeSame(403);
     }
 
-    public function testAtMostThreeLinksPerHourAndAccount(): void
+    public function testEveryRequestSendsALink(): void
     {
         for ($i = 0; $i < 4; ++$i) {
             $this->requestLink();
             self::assertSelectorTextContains('.tm-form-success', self::SENT);
         }
 
-        self::assertCount(3, $this->resetMails());
+        self::assertCount(4, $this->resetMails(), 'aucune limite d’envoi');
     }
 
     public function testSuspendedAccountsReceiveNothing(): void

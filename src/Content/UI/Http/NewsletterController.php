@@ -12,10 +12,8 @@ use App\Shared\Application\Bus\CommandBus;
 use App\Shared\Application\Security\IpAnonymizer;
 use App\Shared\Domain\Identifier\IdGenerator;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
@@ -30,8 +28,6 @@ final class NewsletterController extends AbstractController
         private readonly CommandBus $commands,
         private readonly IpAnonymizer $ipAnonymizer,
         private readonly IdGenerator $ids,
-        #[Autowire(service: 'limiter.newsletter')]
-        private readonly RateLimiterFactoryInterface $limiter,
     ) {
     }
 
@@ -41,11 +37,6 @@ final class NewsletterController extends AbstractController
         $back = $this->back($request);
         if (!$this->isCsrfTokenValid('submit', $request->request->getString('_token'))) {
             $this->addFlash('error', 'La page a expiré : merci de renouveler votre inscription.');
-
-            return $this->redirect($back, Response::HTTP_SEE_OTHER);
-        }
-        if (!$this->limiter->create($request->getClientIp() ?? 'unknown')->consume()->isAccepted()) {
-            $this->addFlash('error', 'Trop de tentatives : merci de réessayer dans une heure.');
 
             return $this->redirect($back, Response::HTTP_SEE_OTHER);
         }

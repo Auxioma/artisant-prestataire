@@ -11,12 +11,10 @@ use App\Billing\Application\Webhook\WebhookVerifier;
 use App\Shared\Application\Bus\CommandBus;
 use App\Shared\Domain\Time\Clock;
 use Psr\Log\LoggerInterface;
-use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
-use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
@@ -34,8 +32,6 @@ final readonly class StripeWebhookController
         private ProcessedEvents $events,
         private CommandBus $commands,
         private Clock $clock,
-        #[Target('stripe_webhook.limiter')]
-        private RateLimiterFactoryInterface $limiter,
         private LoggerInterface $logger,
     ) {
     }
@@ -43,9 +39,6 @@ final readonly class StripeWebhookController
     #[Route('/webhooks/stripe', name: 'billing_stripe_webhook', methods: ['POST'], stateless: true)]
     public function __invoke(Request $request): Response
     {
-        if (!$this->limiter->create((string) $request->getClientIp())->consume()->isAccepted()) {
-            return new JsonResponse(['error' => 'trop de requêtes'], Response::HTTP_TOO_MANY_REQUESTS);
-        }
         $payload = (string) $request->getContent();
         if ('' === $payload || \strlen($payload) > self::MAX_BYTES) {
             return new JsonResponse(['error' => 'corps invalide'], Response::HTTP_BAD_REQUEST);

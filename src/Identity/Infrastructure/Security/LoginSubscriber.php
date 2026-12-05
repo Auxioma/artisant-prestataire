@@ -14,17 +14,13 @@ use App\Shared\Domain\Identifier\IdGenerator;
 use App\Shared\Domain\Time\Clock;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\Cookie;
-use Symfony\Component\HttpFoundation\RequestStack;
-use Symfony\Component\Security\Core\Exception\CustomUserMessageAuthenticationException;
 use Symfony\Component\Security\Http\Authenticator\Passport\Badge\UserBadge;
 use Symfony\Component\Security\Http\Authenticator\RememberMeAuthenticator;
-use Symfony\Component\Security\Http\Event\CheckPassportEvent;
 use Symfony\Component\Security\Http\Event\LoginFailureEvent;
 use Symfony\Component\Security\Http\Event\LoginSuccessEvent;
 
 /**
- * RG-045 et E-05 autour du formulaire de connexion : blocage AVANT tout chargement de compte ou calcul
- * Argon2id (même comportement qu'un compte existe ou non), comptage des échecs, appareil de connexion, audit.
+ * E-05 autour du formulaire de connexion : échecs journalisés, appareil de connexion, audit. Aucune limite d'essais.
  */
 final readonly class LoginSubscriber implements EventSubscriberInterface
 {
@@ -33,41 +29,20 @@ final readonly class LoginSubscriber implements EventSubscriberInterface
     private const int DEVICE_COOKIE_DAYS = 400;
 
     public function __construct(
-        private LoginAttemptGuard $guard,
         private CommandBus $commands,
         private AuditTrail $audit,
         private IpAnonymizer $ipAnonymizer,
         private IdGenerator $ids,
         private Clock $clock,
-        private RequestStack $requests,
     ) {
     }
 
     public static function getSubscribedEvents(): array
     {
         return [
-            // Avant le chargement du compte (UserBadge) et la vérification du mot de passe
-            CheckPassportEvent::class => ['onCheckPassport', 512],
             LoginFailureEvent::class => 'onLoginFailure',
             LoginSuccessEvent::class => 'onLoginSuccess',
         ];
-    }
-
-    public function onCheckPassport(CheckPassportEvent $event): void
-    {
-        if ($event->getAuthenticator() instanceof RememberMeAuthenticator) {
-            return;
-        }
-        $badge = $event->getPassport()->getBadge(UserBadge::class);
-        $email = $badge instanceof UserBadge ? $badge->getUserIdentifier() : null;
-        $request = $this->requests->getCurrentRequest();
-        $ip = $request?->getClientIp();
-
-        $until = $this->guard->blockedUntil($email, $ip);
-        if (null !== $until) {
-            $minutes = max(1, (int) round(($until->getTimestamp() - $this->clock->now()->getTimestamp()) / 60));
-            throw new CustomUserMessageAuthenticationException(\sprintf('Trop de tentatives. Réessayez dans %d minute%s ou réinitialisez votre mot de passe.', $minutes, $minutes > 1 ? 's' : ''));
-        }
     }
 
     public function onLoginFailure(LoginFailureEvent $event): void
@@ -75,7 +50,6 @@ final readonly class LoginSubscriber implements EventSubscriberInterface
         $request = $event->getRequest();
         $badge = $event->getPassport()?->getBadge(UserBadge::class);
         $email = $badge instanceof UserBadge ? $badge->getUserIdentifier() : $request->request->getString('_username');
-        $this->guard->recordFailure($email, $request->getClientIp());
         $this->audit->record(new AuditRecord(
             id: $this->ids->next(),
             occurredAt: $this->clock->now(),
@@ -91,14 +65,10 @@ final readonly class LoginSubscriber implements EventSubscriberInterface
     {
         $user = $event->getUser();
         if (!$user instanceof SecurityUser || $event->getAuthenticator() instanceof ImpersonationAuthenticator) {
-            return; // connexion assistée : ni appareil, ni dernière connexion, ni compteur (journalisée par le back-office)
+            return; // connexion assistée : ni appareil, ni dernière connexion (journalisée par le back-office)
         }
         $request = $event->getRequest();
         $rememberMe = $event->getAuthenticator() instanceof RememberMeAuthenticator;
-        if (!$rememberMe) {
-            $this->guard->recordSuccess($user->email, $request->getClientIp());
-        }
-
         $device = $request->cookies->getString(self::DEVICE_COOKIE);
         $newCookie = 1 !== preg_match('/^[A-Za-z0-9_-]{43}$/', $device);
         if ($newCookie) {
